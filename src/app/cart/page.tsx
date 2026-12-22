@@ -42,6 +42,8 @@ export default function CartPage() {
   const [buyer, setBuyer] = useState<VerifiedBuyerInfo | null>(null);
   const [buyerSignInEnabled, setBuyerSignInEnabled] = useState(true);
   const [adminSignInEnabled, setAdminSignInEnabled] = useState(true);
+  const [storeOpen, setStoreOpen] = useState(true);
+  const [minOrderMessage, setMinOrderMessage] = useState<string | null>(null);
   const [sessionChecked, setSessionChecked] = useState(false);
   const [showIdentifyStep, setShowIdentifyStep] = useState(false);
   const [placing, setPlacing] = useState(false);
@@ -82,6 +84,12 @@ export default function CartPage() {
         }
         if (typeof data.adminSignInEnabled === "boolean") {
           setAdminSignInEnabled(data.adminSignInEnabled);
+        }
+        if (data.settings) {
+          if (typeof data.settings.storeOpen === "boolean") {
+            setStoreOpen(data.settings.storeOpen);
+          }
+          setMinOrderMessage(data.settings.minOrderMessage || null);
         }
       })
       .catch(() => {})
@@ -335,6 +343,16 @@ export default function CartPage() {
                   <div className="rounded-xl border border-teal-200/80 bg-teal-50/70 px-3 py-2 text-xs font-semibold text-teal-900">
                     The distributor will confirm pricing and billing with you.
                   </div>
+                  {minOrderMessage && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                      {minOrderMessage}
+                    </div>
+                  )}
+                  {!storeOpen && (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+                      Ordering is temporarily paused by the distributor. Please try again later.
+                    </div>
+                  )}
                 </div>
 
                 {/* Inline Buyer Identification & Place Order */}
@@ -375,7 +393,7 @@ export default function CartPage() {
                     <Button
                       type="button"
                       size="lg"
-                      disabled={placing}
+                      disabled={placing || !storeOpen}
                       onClick={handlePlaceOrder}
                       className="min-h-[44px] w-full bg-teal-600 hover:bg-teal-700"
                     >

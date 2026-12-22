@@ -33,6 +33,8 @@ export function Header() {
   const [buyer, setBuyer] = useState<VerifiedBuyerInfo | null>(null);
   const [buyerSignInEnabled, setBuyerSignInEnabled] = useState(true);
   const [adminSignInEnabled, setAdminSignInEnabled] = useState(true);
+  const [storeOpen, setStoreOpen] = useState(true);
+  const [announcementText, setAnnouncementText] = useState<string | null>(null);
   const [signInOpen, setSignInOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
@@ -47,6 +49,12 @@ export function Header() {
         }
         if (typeof data.adminSignInEnabled === "boolean") {
           setAdminSignInEnabled(data.adminSignInEnabled);
+        }
+        if (data.settings) {
+          if (typeof data.settings.storeOpen === "boolean") {
+            setStoreOpen(data.settings.storeOpen);
+          }
+          setAnnouncementText(data.settings.announcementText || null);
         }
       })
       .catch(() => {});
@@ -81,6 +89,21 @@ export function Header() {
   return (
     <>
       <header className="no-print sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md">
+        {(!storeOpen || announcementText) && (
+          <div
+            role="status"
+            className={cn(
+              "border-b px-3 py-1.5 text-center text-xs font-semibold",
+              !storeOpen
+                ? "border-amber-200 bg-amber-50 text-amber-950"
+                : "border-teal-200/70 bg-teal-50/90 text-teal-900"
+            )}
+          >
+            {!storeOpen
+              ? `Ordering temporarily paused — Store is currently closed for new orders.${announcementText ? ` ${announcementText}` : ""}`
+              : announcementText}
+          </div>
+        )}
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:px-4">
           <Link
             href="/"

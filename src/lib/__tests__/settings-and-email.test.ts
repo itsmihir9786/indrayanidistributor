@@ -113,7 +113,7 @@ describe('Settings masking, validation, and WhatsApp notification security', () 
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'super-secret-service-role-token';
     process.env.WHATSAPP_TOKEN = 'meta-permanent-secret-token';
     process.env.WHATSAPP_PHONE_NUMBER_ID = '999888777666';
-    process.env.ADMIN_WHATSAPP_NUMBER = '919988776655';
+    process.env.OWNER_WHATSAPP_NUMBER = '919988776655';
 
     let currentAdmin: { id: string; email: string } | null = null;
 
@@ -161,6 +161,17 @@ describe('Settings masking, validation, and WhatsApp notification security', () 
               upsert: async () => ({ error: null }),
             };
           }
+          if (table === 'products') {
+            const countResult = { count: 10, error: null };
+            const countQuery = {
+              eq: () => countQuery,
+              not: () => countQuery,
+              neq: () => countQuery,
+              or: async () => countResult,
+              then: (resolve: (v: typeof countResult) => void) => resolve(countResult),
+            };
+            return { select: () => countQuery };
+          }
           if (table === 'notification_logs') {
             return {
               select: () => ({
@@ -198,12 +209,11 @@ describe('Settings masking, validation, and WhatsApp notification security', () 
     const authText = await authGet.text();
     const authJson = JSON.parse(authText);
 
-    expect(authJson.notificationStatus).toEqual({
-      emailConfigured: false,
+    expect(authJson.overview).toMatchObject({
       whatsappConfigured: true,
-      maskedAdminEmail: null,
-      maskedAdminWhatsapp: '+91*****6655',
+      maskedOwnerWhatsapp: '+91*****6655',
     });
+    expect(authJson.demoStatus).toBeUndefined();
 
     for (const secret of [
       'super-secret-service-role-token',
@@ -237,9 +247,13 @@ describe('Settings masking, validation, and WhatsApp notification security', () 
     }
   });
 
-  it('masks demo WhatsApp destination in /api/admin/settings when DEMO_MODE=true', async () => {
+  it('masks OWNER_WHATSAPP_NUMBER in /api/admin/settings and returns no demoStatus even if DEMO_MODE env is set', async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'super-secret-service-role-token';
     process.env.DEMO_MODE = 'true';
     process.env.DEMO_ALERT_WHATSAPP = '919822006895';
+    process.env.OWNER_WHATSAPP_NUMBER = '919822006895';
 
     vi.doMock('@/lib/supabase/server', () => ({
       getAuthenticatedAdmin: async () => ({ id: 'admin-1', email: 'admin@example.com' }),
@@ -254,10 +268,11 @@ describe('Settings masking, validation, and WhatsApp notification security', () 
                   maybeSingle: async () => ({
                     data: {
                       id: 'default',
-                      show_rates: true,
+                      show_mrp: false,
+                      show_out_of_stock: true,
+                      store_open: true,
+                      send_buyer_confirmations: false,
                       require_phone_verification: true,
-                      admin_email: null,
-                      admin_whatsapp: '919811111111',
                       shop_name: 'Indrayani Distributor',
                     },
                     error: null,
@@ -268,6 +283,17 @@ describe('Settings masking, validation, and WhatsApp notification security', () 
           }
           if (table === 'grade_settings') {
             return { select: () => ({ order: async () => ({ data: [], error: null }) }) };
+          }
+          if (table === 'products') {
+            const countResult = { count: 0, error: null };
+            const countQuery = {
+              eq: () => countQuery,
+              not: () => countQuery,
+              neq: () => countQuery,
+              or: async () => countResult,
+              then: (resolve: (v: typeof countResult) => void) => resolve(countResult),
+            };
+            return { select: () => countQuery };
           }
           if (table === 'notification_logs') {
             return {
@@ -285,10 +311,10 @@ describe('Settings masking, validation, and WhatsApp notification security', () 
     const text = await res.text();
     const json = JSON.parse(text);
 
-    expect(json.demoStatus).toMatchObject({
-      demoMode: true,
-      maskedDemoEmail: null,
-      maskedDemoWhatsapp: '+91*****6895',
+    expect(json.demoStatus).toBeUndefined();
+    expect(json.overview).toMatchObject({
+      ownerWhatsappSet: true,
+      maskedOwnerWhatsapp: '+91*****6895',
     });
     expect(text).not.toContain('919822006895');
   });
