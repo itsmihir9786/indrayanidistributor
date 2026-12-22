@@ -2,7 +2,10 @@ import { z } from 'zod';
 
 export function getSiteUrl(): string {
   const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  if (explicit) return explicit.replace(/\/$/, '');
+  if (explicit) {
+    const withProtocol = /^https?:\/\//i.test(explicit) ? explicit : `https://${explicit}`;
+    return withProtocol.replace(/\/$/, '');
+  }
 
   const vercelUrl = process.env.VERCEL_URL?.trim();
   if (vercelUrl) {
