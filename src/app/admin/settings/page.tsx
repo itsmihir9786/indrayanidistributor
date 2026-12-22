@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  BookOpenCheck,
   Building2,
   CheckCircle2,
   ClipboardList,
@@ -1259,6 +1260,19 @@ export default function AdminSettingsPage() {
                   <p className="text-sm font-bold text-slate-900">Category Classification Rules</p>
                   <p className="text-xs text-slate-600 mt-0.5">
                     Edit keyword/regex rules for the 18 official categories and re-run uncategorised items.
+                  </p>
+                </div>
+              </Link>
+
+              <Link
+                href="/admin/synonyms"
+                className="flex items-start gap-3 rounded-xl border border-slate-200 p-4 hover:border-teal-300 hover:bg-teal-50/40 transition"
+              >
+                <BookOpenCheck className="h-5 w-5 text-teal-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-bold text-slate-900">Search Synonyms</p>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Manage generic salt-to-brand search mappings and mark seeded rules as reviewed.
                   </p>
                 </div>
               </Link>

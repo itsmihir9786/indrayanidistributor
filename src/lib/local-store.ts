@@ -1,15 +1,17 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { buildNormalizedName, trigramSimilarity } from '@/lib/clean';
+import { buildNormalizedName } from '@/lib/clean';
 import { classifyProduct } from '@/lib/categories/classify';
 import { ORDERED_CATEGORIES, UNCATEGORISED_CATEGORY } from '@/lib/categories/constants';
 import { loadCleanedBuyersCsv, loadCleanedProductsCsv } from '@/lib/import/csv-loader';
 import type { SafeOrderView } from '@/lib/orders/create-order';
+import { indexProductForSearch, rankSearchProducts } from '@/lib/products/rank';
+import { normalizeSearchText } from '@/lib/products/search-normalize';
+import { DEFAULT_SEARCH_SYNONYMS, type NormalizedSynonymPair } from '@/lib/products/synonyms';
 import type {
   BuyerRow,
   ProductRow,
   PublicProduct,
-  StockStatus,
 } from '@/lib/supabase/types';
 
 export interface LocalCallbackRequest {
@@ -144,6 +146,11 @@ export function getLocalStore(): LocalStoreState {
   return globalThis.__indrayaniLocalStore;
 }
 
+const LOCAL_DEFAULT_SYNONYMS: NormalizedSynonymPair[] = DEFAULT_SEARCH_SYNONYMS.map((s) => ({
+  term: normalizeSearchText(s.term),
+  alias: normalizeSearchText(s.alias),
+})).filter((s) => s.term && s.alias);
+
 export function searchLocalProducts(params: {
   query?: string;
   company?: string;
@@ -156,87 +163,46 @@ export function searchLocalProducts(params: {
   showMrp?: boolean;
 }): { products: PublicProduct[]; totalCount: number; page: number; pageSize: number } {
   const store = getLocalStore();
-  const q = buildNormalizedName(params.query || '');
+  const rawQuery = (params.query || '').trim();
+  const hasSearchQuery = normalizeSearchText(rawQuery).length > 0;
   const company = params.company || '';
   const category = params.category || '';
   const stock = params.stock || '';
-  const hideOutOfStock = Boolean(params.hideOutOfStock) && !stock;
+  // Searching explicitly by query includes out-of-stock items unless stock filter says otherwise
+  const hideOutOfStock = !hasSearchQuery && Boolean(params.hideOutOfStock) && !stock;
   const sort = params.sort || 'relevance';
   const page = Math.max(1, params.page || 1);
   const pageSize = Math.min(100, Math.max(1, params.pageSize || 40));
 
-  const matched: { product: ProductRow; score: number }[] = [];
-
-  for (const p of store.products) {
-    if (!p.active) continue;
-    if (company && p.company !== company) continue;
-    if (category && p.category !== category) continue;
-    if (stock && p.stock_status !== stock) continue;
-    if (hideOutOfStock && p.stock_status === 'out_of_stock') continue;
-
-    if (!q) {
-      matched.push({ product: p, score: 0 });
-      continue;
-    }
-
-    const norm = p.normalized_name;
-    const compLow = (p.company || '').toLowerCase();
-    const catLow = (p.category || '').toLowerCase();
-
-    let hit = false;
-    let score = 0;
-
-    if (q.length === 1) {
-      hit = norm.startsWith(q);
-      if (hit) score = 1;
-    } else {
-      if (norm.startsWith(q)) {
-        hit = true;
-        score += 2.0;
-      } else if (norm.includes(` ${q}`)) {
-        hit = true;
-        score += 1.2;
-      } else if (norm.includes(q)) {
-        hit = true;
-        score += 0.9;
-      } else if (compLow.includes(q) || catLow.includes(q)) {
-        hit = true;
-        score += 0.6;
-      }
-
-      const sim = trigramSimilarity(norm, q);
-      if (sim >= 0.16) {
-        hit = true;
-        score += sim;
-      }
-    }
-
-    if (hit) {
-      matched.push({ product: p, score });
-    }
-  }
-
-  const stockOrder: Record<StockStatus, number> = {
-    in_stock: 0,
-    limited: 1,
-    out_of_stock: 2,
-  };
-
-  matched.sort((a, b) => {
-    if (sort === 'name_asc') return a.product.name.localeCompare(b.product.name);
-    if (sort === 'name_desc') return b.product.name.localeCompare(a.product.name);
-    if (Math.abs(b.score - a.score) > 0.001) return b.score - a.score;
-    const sa = stockOrder[a.product.stock_status] ?? 0;
-    const sb = stockOrder[b.product.stock_status] ?? 0;
-    if (sa !== sb) return sa - sb;
-    return a.product.name.localeCompare(b.product.name);
+  const filtered = store.products.filter((p) => {
+    if (!p.active) return false;
+    if (company && p.company !== company) return false;
+    if (category && p.category !== category) return false;
+    if (stock && p.stock_status !== stock) return false;
+    if (hideOutOfStock && p.stock_status === 'out_of_stock') return false;
+    return true;
   });
 
-  const totalCount = matched.length;
-  const offset = (page - 1) * pageSize;
-  const slice = matched.slice(offset, offset + pageSize);
+  let ordered: ProductRow[];
+  if (!hasSearchQuery) {
+    ordered = [...filtered].sort((a, b) => {
+      if (sort === 'name_desc') return b.name.localeCompare(a.name);
+      if (sort === 'name_asc') return a.name.localeCompare(b.name);
+      const sa = a.stock_status === 'out_of_stock' ? 2 : a.stock_status === 'limited' ? 1 : 0;
+      const sb = b.stock_status === 'out_of_stock' ? 2 : b.stock_status === 'limited' ? 1 : 0;
+      if (sa !== sb) return sa - sb;
+      return a.name.localeCompare(b.name);
+    });
+  } else {
+    const indexed = filtered.map((p) => indexProductForSearch(p));
+    ordered = rankSearchProducts(indexed, rawQuery, LOCAL_DEFAULT_SYNONYMS, sort);
+  }
 
-  const products: PublicProduct[] = slice.map(({ product: p }) => ({
+  const totalCount = ordered.length;
+  const offset = (page - 1) * pageSize;
+  const slice = ordered.slice(offset, offset + pageSize);
+
+  const products: PublicProduct[] = slice.map((p) => ({
     id: p.id,
     name: p.name,
     company: p.company,

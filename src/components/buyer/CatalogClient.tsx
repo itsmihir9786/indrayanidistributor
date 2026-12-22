@@ -168,10 +168,22 @@ export function CatalogClient({
   // Debounce scoped search input
   useEffect(() => {
     const timer = setTimeout(() => {
-      setDebouncedScopedQuery(scopedQuery.trim());
+      const nextTrimmed = scopedQuery.trim();
+      setDebouncedScopedQuery((prev) => {
+        if (!prev && nextTrimmed) {
+          // Include out-of-stock items and rank by relevance when actively searching inside a category
+          setHideOutOfStock(false);
+          if (sort === "name_asc") setSort("relevance");
+        } else if (prev && !nextTrimmed && isCategoryMode) {
+          setHideOutOfStock(true);
+          setSort("name_asc");
+        }
+        return nextTrimmed;
+      });
       setPage(1);
     }, 220);
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopedQuery]);
 
   const fetchCatalog = useCallback(async () => {
@@ -510,7 +522,9 @@ export function CatalogClient({
               aria-label="Sort products"
               className="h-11 w-full rounded-md border border-input bg-white px-3 text-xs font-medium"
             >
-              {!isCategoryMode && <option value="relevance">Sort: Relevance</option>}
+              {(!isCategoryMode || debouncedScopedQuery.length > 0) && (
+                <option value="relevance">Sort: Relevance</option>
+              )}
               <option value="name_asc">Name (A–Z)</option>
               <option value="name_desc">Name (Z–A)</option>
             </select>
@@ -742,61 +756,77 @@ export function CatalogClient({
                   </div>
                 </div>
 
-                {/* Quantity Stepper + Add to Order */}
-                <div className="mt-3 flex items-center gap-2 pt-2">
-                  <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50/60">
-                    <button
+                {/* Quantity Stepper + Add to Order / Request if Out of Stock */}
+                {p.stock_status === "out_of_stock" ? (
+                  <div className="mt-3 pt-2">
+                    <Button
+                      asChild
                       type="button"
-                      onClick={() => adjustQty(p.id, -1)}
-                      aria-label={`Decrease quantity for ${p.name}`}
-                      className="flex h-10 w-8 items-center justify-center text-slate-600 hover:bg-slate-100 rounded-l-lg"
+                      size="sm"
+                      variant="outline"
+                      className="w-full min-h-[44px] border-amber-300 bg-amber-50/70 text-amber-950 hover:bg-amber-100 text-xs font-bold"
                     >
-                      <Minus className="h-3.5 w-3.5" />
-                    </button>
-                    <input
-                      type="number"
-                      min={1}
-                      max={10000}
-                      value={qty}
-                      onChange={(e) =>
-                        setQtyInputs((prev) => ({
-                          ...prev,
-                          [p.id]: Math.max(1, Math.min(10000, Number(e.target.value) || 1)),
-                        }))
-                      }
-                      aria-label={`Quantity for ${p.name}`}
-                      className="h-10 w-12 bg-white text-center text-xs font-bold text-slate-900 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => adjustQty(p.id, 1)}
-                      aria-label={`Increase quantity for ${p.name}`}
-                      className="flex h-10 w-8 items-center justify-center text-slate-600 hover:bg-slate-100 rounded-r-lg"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
+                      <Link href={`/contact?medicine=${encodeURIComponent(p.name)}`}>
+                        <MessageSquarePlus className="h-3.5 w-3.5 mr-1.5 shrink-0" />
+                        Request this medicine
+                      </Link>
+                    </Button>
                   </div>
+                ) : (
+                  <div className="mt-3 flex items-center gap-2 pt-2">
+                    <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50/60">
+                      <button
+                        type="button"
+                        onClick={() => adjustQty(p.id, -1)}
+                        aria-label={`Decrease quantity for ${p.name}`}
+                        className="flex h-10 w-8 items-center justify-center text-slate-600 hover:bg-slate-100 rounded-l-lg"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <input
+                        type="number"
+                        min={1}
+                        max={10000}
+                        value={qty}
+                        onChange={(e) =>
+                          setQtyInputs((prev) => ({
+                            ...prev,
+                            [p.id]: Math.max(1, Math.min(10000, Number(e.target.value) || 1)),
+                          }))
+                        }
+                        aria-label={`Quantity for ${p.name}`}
+                        className="h-10 w-12 bg-white text-center text-xs font-bold text-slate-900 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => adjustQty(p.id, 1)}
+                        aria-label={`Increase quantity for ${p.name}`}
+                        className="flex h-10 w-8 items-center justify-center text-slate-600 hover:bg-slate-100 rounded-r-lg"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
 
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={p.stock_status === "out_of_stock"}
-                    onClick={() => handleAdd(p)}
-                    className="flex-1 min-h-[44px] bg-teal-600 hover:bg-teal-700 text-xs font-bold"
-                  >
-                    {inCart ? (
-                      <>
-                        <CheckCircle2 className="h-3.5 w-3.5 mr-1 shrink-0" />
-                        Add More ({inCart.qty})
-                      </>
-                    ) : (
-                      <>
-                        <Plus className="h-3.5 w-3.5 mr-1 shrink-0" />
-                        Add to Order
-                      </>
-                    )}
-                  </Button>
-                </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => handleAdd(p)}
+                      className="flex-1 min-h-[44px] bg-teal-600 hover:bg-teal-700 text-xs font-bold"
+                    >
+                      {inCart ? (
+                        <>
+                          <CheckCircle2 className="h-3.5 w-3.5 mr-1 shrink-0" />
+                          Add More ({inCart.qty})
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-3.5 w-3.5 mr-1 shrink-0" />
+                          Add to Order
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                )}
               </div>
             );
           })}

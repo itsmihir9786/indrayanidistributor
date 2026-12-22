@@ -14,10 +14,20 @@ import {
   type PublicAppSettings,
 } from "@/lib/settings/placeholders";
 
-export function ContactClient({ settings }: { settings: PublicAppSettings }) {
+export function ContactClient({
+  settings,
+  requestedMedicine = "",
+}: {
+  settings: PublicAppSettings;
+  requestedMedicine?: string;
+}) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(
+    requestedMedicine
+      ? `Please confirm availability and next restock for: ${requestedMedicine}`
+      : ""
+  );
 
   const address = resolveSettingOrPlaceholder(
     settings.shopAddress,

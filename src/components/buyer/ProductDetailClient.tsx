@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowLeft,
   CheckCircle2,
+  MessageSquarePlus,
   Minus,
   Package,
   Plus,
@@ -169,54 +170,69 @@ export function ProductDetailClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
-            <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50">
-              <button
+            {product.stock_status === "out_of_stock" ? (
+              <Button
+                asChild
                 type="button"
-                onClick={() => setQty((q) => Math.max(1, q - 1))}
-                aria-label="Decrease quantity"
-                className="flex h-11 w-10 items-center justify-center text-slate-600 hover:bg-slate-100 rounded-l-xl"
+                variant="outline"
+                className="flex-1 min-h-[44px] border-amber-300 bg-amber-50/80 text-amber-950 hover:bg-amber-100 text-sm font-bold"
               >
-                <Minus className="h-4 w-4" />
-              </button>
-              <input
-                type="number"
-                min={1}
-                max={10000}
-                value={qty}
-                onChange={(e) =>
-                  setQty(Math.max(1, Math.min(10000, Number(e.target.value) || 1)))
-                }
-                aria-label="Quantity"
-                className="h-11 w-16 bg-white text-center text-sm font-bold text-slate-900 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setQty((q) => Math.min(10000, q + 1))}
-                aria-label="Increase quantity"
-                className="flex h-11 w-10 items-center justify-center text-slate-600 hover:bg-slate-100 rounded-r-xl"
-              >
-                <Plus className="h-4 w-4" />
-              </button>
-            </div>
+                <Link href={`/contact?medicine=${encodeURIComponent(product.name)}`}>
+                  <MessageSquarePlus className="h-4 w-4 mr-1.5" />
+                  Request this medicine
+                </Link>
+              </Button>
+            ) : (
+              <>
+                <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50">
+                  <button
+                    type="button"
+                    onClick={() => setQty((q) => Math.max(1, q - 1))}
+                    aria-label="Decrease quantity"
+                    className="flex h-11 w-10 items-center justify-center text-slate-600 hover:bg-slate-100 rounded-l-xl"
+                  >
+                    <Minus className="h-4 w-4" />
+                  </button>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10000}
+                    value={qty}
+                    onChange={(e) =>
+                      setQty(Math.max(1, Math.min(10000, Number(e.target.value) || 1)))
+                    }
+                    aria-label="Quantity"
+                    className="h-11 w-16 bg-white text-center text-sm font-bold text-slate-900 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setQty((q) => Math.min(10000, q + 1))}
+                    aria-label="Increase quantity"
+                    className="flex h-11 w-10 items-center justify-center text-slate-600 hover:bg-slate-100 rounded-r-xl"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
 
-            <Button
-              type="button"
-              disabled={product.stock_status === "out_of_stock"}
-              onClick={handleAdd}
-              className="flex-1 min-h-[44px] bg-teal-600 hover:bg-teal-700 text-sm font-bold"
-            >
-              {inCart ? (
-                <>
-                  <CheckCircle2 className="h-4 w-4 mr-1.5" />
-                  Add More ({inCart.qty} in cart)
-                </>
-              ) : (
-                <>
-                  <Plus className="h-4 w-4 mr-1.5" />
-                  Add to Order
-                </>
-              )}
-            </Button>
+                <Button
+                  type="button"
+                  onClick={handleAdd}
+                  className="flex-1 min-h-[44px] bg-teal-600 hover:bg-teal-700 text-sm font-bold"
+                >
+                  {inCart ? (
+                    <>
+                      <CheckCircle2 className="h-4 w-4 mr-1.5" />
+                      Add More ({inCart.qty} in cart)
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-4 w-4 mr-1.5" />
+                      Add to Order
+                    </>
+                  )}
+                </Button>
+              </>
+            )}
 
             <Button
               type="button"

@@ -113,6 +113,17 @@ export interface CategoryRuleRow {
   updated_at: string;
 }
 
+export interface SearchSynonymRow {
+  id: string;
+  term: string;
+  alias: string;
+  needs_review: boolean;
+  enabled: boolean;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface PublicProduct {
   id: string;
   name: string;

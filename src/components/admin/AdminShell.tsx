@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Bell,
+  BookOpenCheck,
   ExternalLink,
   ImagePlus,
   LayoutDashboard,
@@ -34,6 +35,7 @@ const NAV_ITEMS = [
   { href: "/admin/products", label: "Products", icon: Package },
   { href: "/admin/products/import-images", label: "Import Images", icon: ImagePlus },
   { href: "/admin/categories", label: "Category Rules", icon: Tags },
+  { href: "/admin/synonyms", label: "Search Synonyms", icon: BookOpenCheck },
   { href: "/admin/buyers", label: "Buyers & Grades", icon: Users },
   { href: "/admin/import", label: "Import Data", icon: Upload },
   { href: "/admin/settings", label: "Settings", icon: Settings },

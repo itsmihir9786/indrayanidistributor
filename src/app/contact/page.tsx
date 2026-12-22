@@ -13,7 +13,12 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function ContactPage() {
-  const settings = await getPublicAppSettings();
-  return <ContactClient settings={settings} />;
+export default async function ContactPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ medicine?: string }>;
+}) {
+  const [settings, sp] = await Promise.all([getPublicAppSettings(), searchParams]);
+  const requestedMedicine = typeof sp?.medicine === "string" ? sp.medicine.trim() : "";
+  return <ContactClient settings={settings} requestedMedicine={requestedMedicine} />;
 }

@@ -1,4 +1,3 @@
-import { buildNormalizedName } from '@/lib/clean';
 import {
   getCategoryMeta,
   ORDERED_CATEGORIES,
@@ -7,6 +6,13 @@ import {
 } from '@/lib/categories/constants';
 import { isSupabaseConfigured } from '@/lib/env';
 import { getLocalStore, searchLocalProducts } from '@/lib/local-store';
+import {
+  indexProductForSearch,
+  rankSearchProducts,
+  type IndexedProduct,
+} from '@/lib/products/rank';
+import { normalizeSearchText } from '@/lib/products/search-normalize';
+import { loadActiveSynonymPairs } from '@/lib/products/synonyms';
 import { getPublicAppSettings } from '@/lib/settings/public';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { PublicProduct, StockStatus } from '@/lib/supabase/types';
@@ -27,12 +33,23 @@ interface SafeProductRow {
   name: string;
   company: string | null;
   category: string | null;
+  legacy_category?: string | null;
   pack: string | null;
   hsn: string | null;
   mrp?: number | string | null;
   stock_status: StockStatus;
   image_url?: string | null;
   image_thumb_url?: string | null;
+}
+
+// Short-lived in-memory search index across all active public products (excludes rates/GST completely)
+let cachedSearchIndex: IndexedProduct<SafeProductRow>[] | null = null;
+let cachedSearchIncludeMrp = false;
+let cachedSearchExpiresAt = 0;
+
+export function invalidatePublicSearchCache() {
+  cachedSearchIndex = null;
+  cachedSearchExpiresAt = 0;
 }
 
 function resolvePublicCategoryFilter(rawCategory?: string): {
@@ -103,6 +120,54 @@ async function attachPublicImages(
   }
 }
 
+async function loadIndexedCatalog(
+  supabase: ReturnType<typeof createAdminClient>,
+  showMrp: boolean
+): Promise<IndexedProduct<SafeProductRow>[]> {
+  if (
+    cachedSearchIndex &&
+    cachedSearchIncludeMrp === showMrp &&
+    Date.now() < cachedSearchExpiresAt
+  ) {
+    return cachedSearchIndex;
+  }
+
+  // Explicit public-safe column list: NEVER select rate or gst_percent
+  const safeCols = showMrp
+    ? 'id, name, company, category, legacy_category, pack, hsn, mrp, stock_status'
+    : 'id, name, company, category, legacy_category, pack, hsn, stock_status';
+
+  const allRows: SafeProductRow[] = [];
+  const batchSize = 1000;
+
+  for (let offset = 0; offset < 10000; offset += batchSize) {
+    const { data, error } = await supabase
+      .from('products')
+      .select(safeCols)
+      .eq('active', true)
+      .order('name', { ascending: true })
+      .range(offset, offset + batchSize - 1);
+
+    if (error) {
+      throw new Error(`Product search failed: ${error.message}`);
+    }
+
+    const batch = ((data || []) as unknown) as SafeProductRow[];
+    allRows.push(...batch);
+    if (batch.length < batchSize) break;
+  }
+
+  const indexed = allRows.map((row) => indexProductForSearch(row));
+  // Only cache when we appear to have loaded a real dataset (> 5 rows), avoiding cross-test cache leaks in mocks
+  if (indexed.length > 5) {
+    cachedSearchIndex = indexed;
+    cachedSearchIncludeMrp = showMrp;
+    cachedSearchExpiresAt = Date.now() + 45_000;
+  }
+
+  return indexed;
+}
+
 export async function searchProductsPublic(params: {
   query?: string;
   company?: string;
@@ -137,11 +202,20 @@ export async function searchProductsPublic(params: {
         ? 'name_asc'
         : 'relevance';
 
-  const hideOutOfStock = !settings.showOutOfStock || (Boolean(params.hideOutOfStock) && !params.stock);
+  const rawQuery = (params.query || '').trim();
+  const normalizedQuery = normalizeSearchText(rawQuery);
+  const hasSearchQuery = normalizedQuery.length > 0;
+
+  // Searching by query includes out-of-stock items so buyers can request unavailable medicines;
+  // browsing by category (empty query) respects hideOutOfStock and settings.showOutOfStock.
+  const hideOutOfStock =
+    !hasSearchQuery &&
+    (!settings.showOutOfStock || Boolean(params.hideOutOfStock)) &&
+    !params.stock;
 
   if (!isSupabaseConfigured()) {
     const local = searchLocalProducts({
-      query: params.query,
+      query: rawQuery,
       company: params.company,
       category: resolvedCat.category,
       stock: params.stock,
@@ -154,13 +228,51 @@ export async function searchProductsPublic(params: {
     return {
       ...local,
       showMrp,
-      showOutOfStock: settings.showOutOfStock,
+      showOutOfStock: hasSearchQuery ? true : settings.showOutOfStock,
     };
   }
 
   const supabase = createAdminClient();
-  const q = buildNormalizedName(params.query || '');
 
+  if (hasSearchQuery) {
+    const [indexedCatalog, synonymPairs] = await Promise.all([
+      loadIndexedCatalog(supabase, showMrp),
+      loadActiveSynonymPairs(),
+    ]);
+
+    const scopedCatalog = indexedCatalog.filter((entry) => {
+      const p = entry.raw;
+      if (params.company && p.company !== params.company) return false;
+      if (resolvedCat.category && p.category !== resolvedCat.category) return false;
+      if (params.stock && p.stock_status !== params.stock) return false;
+      return true;
+    });
+
+    const ranked = rankSearchProducts(
+      scopedCatalog,
+      rawQuery,
+      synonymPairs,
+      effectiveSort
+    );
+
+    const from = (page - 1) * pageSize;
+    const pagedRows = ranked.slice(from, from + pageSize);
+    const products = await attachPublicImages(
+      supabase,
+      pagedRows.map((r) => mapRowToPublicProduct(r, showMrp))
+    );
+
+    return {
+      products,
+      totalCount: ranked.length,
+      page,
+      pageSize,
+      showMrp,
+      showOutOfStock: true,
+    };
+  }
+
+  // Empty query (category / all-products browse): use paginated DB query directly
   // Explicit public-safe column list: NEVER select rate or gst_percent
   const safeCols = showMrp
     ? 'id, name, company, category, pack, hsn, mrp, stock_status'
@@ -192,23 +304,6 @@ export async function searchProductsPublic(params: {
     queryBuilder = queryBuilder.eq('stock_status', params.stock);
   } else if (hideOutOfStock) {
     queryBuilder = queryBuilder.neq('stock_status', 'out_of_stock');
-  }
-
-  if (q.length === 1) {
-    queryBuilder = queryBuilder.ilike('normalized_name', `${q}%`);
-  } else if (q.length >= 2) {
-    const safeTokens = q
-      .split(/\s+/)
-      .map((t) => t.replace(/[%_,()]/g, ''))
-      .filter(Boolean);
-    if (safeTokens.length === 1) {
-      const tok = safeTokens[0];
-      queryBuilder = queryBuilder.or(`normalized_name.ilike.%${tok}%,company.ilike.%${tok}%`);
-    } else {
-      for (const tok of safeTokens) {
-        queryBuilder = queryBuilder.ilike('normalized_name', `%${tok}%`);
-      }
-    }
   }
 
   if (effectiveSort === 'name_desc') {
