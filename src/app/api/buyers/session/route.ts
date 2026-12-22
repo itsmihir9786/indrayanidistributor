@@ -1,0 +1,37 @@
+import { NextResponse } from 'next/server';
+import { getBuyerSessionFromCookies } from '@/lib/auth/buyer-session';
+import { logAndSanitizeError } from '@/lib/security/safe-error';
+import { getPublicAppSettings } from '@/lib/settings/public';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET() {
+  try {
+    const [session, settings] = await Promise.all([
+      getBuyerSessionFromCookies(),
+      getPublicAppSettings(),
+    ]);
+
+    if (!session) {
+      return NextResponse.json({
+        authenticated: false,
+        buyer: null,
+        settings,
+      });
+    }
+
+    return NextResponse.json({
+      authenticated: true,
+      buyer: {
+        buyerId: session.buyerId,
+        name: session.name,
+        type: session.type,
+        area: session.area,
+        city: session.city,
+      },
+      settings,
+    });
+  } catch (err) {
+    return logAndSanitizeError('api/buyers/session', err, 'Unable to read session right now.');
+  }
+}
