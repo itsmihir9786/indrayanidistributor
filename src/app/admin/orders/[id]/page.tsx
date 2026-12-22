@@ -174,20 +174,30 @@ export default function AdminOrderDetailPage() {
       {/* Printable Order Sheet */}
       <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b pb-4">
-          <div>
-            <h2 className="text-lg font-extrabold text-slate-900">
-              {shop?.shop_name || "Indrayani Distributor"}
-            </h2>
-            {shop?.shop_address && <p className="text-xs text-slate-600">{shop.shop_address}</p>}
-            <p className="text-xs text-slate-500">
-              {[
-                shop?.shop_phone ? `Ph: ${shop.shop_phone}` : null,
-                shop?.shop_gstin ? `GSTIN: ${shop.shop_gstin}` : null,
-                shop?.shop_dlno ? `DL: ${shop.shop_dlno}` : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
+          <div className="flex items-start gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/logo-print.png"
+              alt="Indrayani Distributors Logo"
+              width={88}
+              height={50}
+              className="h-12 w-auto rounded-md object-contain shrink-0"
+            />
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-900">
+                {shop?.shop_name || "Indrayani Distributor"}
+              </h2>
+              {shop?.shop_address && <p className="text-xs text-slate-600">{shop.shop_address}</p>}
+              <p className="text-xs text-slate-500">
+                {[
+                  shop?.shop_phone ? `Ph: ${shop.shop_phone}` : null,
+                  shop?.shop_gstin ? `GSTIN: ${shop.shop_gstin}` : null,
+                  shop?.shop_dlno ? `DL: ${shop.shop_dlno}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </div>
           </div>
           <div className="text-left sm:text-right text-xs">
             <p className="text-base font-extrabold text-slate-900">ORDER SHEET: {order.id}</p>

@@ -10,11 +10,9 @@ import {
   ImagePlus,
   LayoutDashboard,
   Loader2,
-  Lock,
   LogOut,
   MessageCircle,
   Package,
-  Pill,
   Settings,
   ShoppingBag,
   Tags,
@@ -248,11 +246,18 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (!isAuthenticated) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-teal-900 via-teal-800 to-slate-900 px-4">
+      <div className="relative z-10 flex min-h-screen items-center justify-center bg-gradient-to-br from-teal-900 via-teal-800 to-slate-900 px-4">
         <Card className="w-full max-w-md shadow-2xl">
           <CardHeader className="text-center">
-            <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-600 text-white shadow-sm">
-              <Lock className="h-6 w-6" />
+            <div className="mx-auto mb-2 flex justify-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/logo-header.webp"
+                alt="Indrayani Distributors Logo"
+                width={105}
+                height={60}
+                className="h-14 w-auto rounded-lg object-contain shadow-sm"
+              />
             </div>
             <h1 className="text-2xl font-semibold leading-none tracking-tight">
               Owner / Staff Login
@@ -319,14 +324,19 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
+    <div className="relative z-10 min-h-screen bg-slate-50/75 flex flex-col lg:flex-row">
       {/* Sidebar */}
-      <aside className="no-print w-full lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 bg-white flex flex-col">
+      <aside className="no-print w-full lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 bg-white/95 flex flex-col">
         <div className="flex h-16 items-center justify-between border-b border-slate-200 px-4">
-          <Link href="/admin" className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-600 text-white">
-              <Pill className="h-5 w-5" />
-            </div>
+          <Link href="/admin" className="flex items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/logo-header.webp"
+              alt="Indrayani Distributors Logo"
+              width={60}
+              height={34}
+              className="h-8 w-auto rounded-md object-contain shadow-xs"
+            />
             <div className="leading-tight">
               <span className="block text-sm font-extrabold text-slate-900">Admin Console</span>
               <span className="block text-[11px] font-medium text-teal-700">

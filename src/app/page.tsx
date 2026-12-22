@@ -39,7 +39,7 @@ export default async function HomePage() {
   );
 
   return (
-    <div className="bg-gradient-to-b from-teal-50/70 via-white to-slate-50/50">
+    <div className="bg-gradient-to-b from-teal-50/55 via-transparent to-slate-50/40">
       {/* Open B2B Storefront Hero */}
       <section className="mx-auto max-w-5xl px-4 pt-10 pb-12 sm:pt-16 sm:pb-16">
         <div className="text-center space-y-3 mb-8">
@@ -117,7 +117,7 @@ export default async function HomePage() {
       </section>
 
       {/* Shop by Category (18 Official Categories in Exact Order) */}
-      <section className="border-t border-slate-100 bg-white py-10 sm:py-12">
+      <section className="border-t border-slate-100 bg-transparent py-10 sm:py-12">
         <div className="mx-auto max-w-6xl px-4">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between mb-6">
             <div>
@@ -141,7 +141,7 @@ export default async function HomePage() {
       </section>
 
       {/* Open B2B Flow Steps */}
-      <section className="border-t border-slate-100 bg-white py-12">
+      <section className="border-t border-slate-100 bg-transparent py-12">
         <div className="mx-auto max-w-5xl px-4">
           <div className="grid gap-5 sm:grid-cols-3">
             <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-5">

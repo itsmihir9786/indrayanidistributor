@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Pill } from "lucide-react";
 import {
   BUSINESS_PLACEHOLDERS,
   resolveSettingOrPlaceholder,
@@ -21,7 +20,7 @@ export function Footer() {
       .then((data) => {
         if (data.settings) setSettings(data.settings);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [pathname]);
 
   if (pathname?.startsWith("/admin")) return null;
@@ -33,14 +32,19 @@ export function Footer() {
   const phone = resolveSettingOrPlaceholder(settings?.shopPhone, BUSINESS_PLACEHOLDERS.shopPhone);
 
   return (
-    <footer className="no-print border-t border-slate-200 bg-slate-900 text-slate-300 pb-20 sm:pb-0">
+    <footer className="no-print relative z-10 border-t border-slate-200 bg-slate-900 text-slate-300 pb-20 sm:pb-0">
       <div className="mx-auto max-w-7xl px-4 py-8 space-y-6">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
           <div className="space-y-2 max-w-md">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 text-white">
-                <Pill className="h-4 w-4" />
-              </div>
+            <div className="flex items-center gap-2.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/logo-header.webp"
+                alt="Indrayani Distributors Logo"
+                width={56}
+                height={32}
+                className="h-8 w-auto rounded-md object-contain shadow-xs"
+              />
               <span className="text-sm font-extrabold text-white">{shopName}</span>
             </div>
             <p className="text-xs text-slate-400">

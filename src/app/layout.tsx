@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Toaster } from "sonner";
+import { BrandWatermark } from "@/components/BrandWatermark";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { CartDrawer } from "@/components/CartDrawer";
@@ -19,6 +20,15 @@ export const metadata: Metadata = {
   alternates: {
     canonical: "./",
   },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/brand/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/brand/favicon-16.png", sizes: "16x16", type: "image/png" },
+      { url: "/brand/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/brand/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
   openGraph: {
     type: "website",
     siteName: "Indrayani Distributor",
@@ -26,6 +36,21 @@ export const metadata: Metadata = {
     description:
       "Authorized B2B pharmaceutical & surgical wholesale ordering portal for medical shops, hospitals, and clinics.",
     url: siteUrl,
+    images: [
+      {
+        url: "/brand/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "Indrayani Distributor — B2B Pharma & Surgical Ordering Portal",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Indrayani Distributor | B2B Pharma & Surgical Ordering Portal",
+    description:
+      "Authorized B2B pharmaceutical & surgical wholesale ordering portal for medical shops, hospitals, and clinics.",
+    images: ["/brand/og-image.png"],
   },
 };
 
@@ -37,9 +62,10 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="font-sans antialiased">
-        <div className="flex min-h-screen flex-col bg-white">
+        <div className="relative flex min-h-screen flex-col bg-white">
+          <BrandWatermark />
           <Header />
-          <main className="flex-1">{children}</main>
+          <main className="relative z-10 flex-1">{children}</main>
           <Footer />
         </div>
         <CartDrawer />

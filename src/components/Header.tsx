@@ -9,7 +9,6 @@ import {
   LogIn,
   LogOut,
   Package,
-  Pill,
   Search,
   ShoppingCart,
   UserCheck,
@@ -95,8 +94,15 @@ export function Header() {
             aria-label="Indrayani Distributor Home"
             className="flex min-h-[44px] items-center gap-2 min-w-0"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-emerald-600 text-white shadow-sm">
-              <Pill className="h-5 w-5" />
+            <div className="shrink-0 overflow-hidden rounded-lg border border-slate-200/80 bg-white shadow-xs">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/logo-header.webp"
+                alt="Indrayani Distributors Logo"
+                width={64}
+                height={36}
+                className="h-9 w-auto object-contain"
+              />
             </div>
             <div className="min-w-0 leading-tight">
               <span className="block truncate text-sm sm:text-base font-extrabold tracking-tight text-slate-900">
@@ -205,7 +211,17 @@ export function Header() {
       <Dialog open={signInOpen} onOpenChange={setSignInOpen}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Buyer Account Sign In</DialogTitle>
+            <div className="mb-1 flex items-center gap-2.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/logo-header.webp"
+                alt="Indrayani Distributors"
+                width={56}
+                height={32}
+                className="h-8 w-auto rounded-md object-contain"
+              />
+              <DialogTitle>Buyer Account Sign In</DialogTitle>
+            </div>
             <DialogDescription>
               Find your registered medical shop, hospital, or clinic to unlock trade rates and
               track orders (session stays active for 12 hours).
