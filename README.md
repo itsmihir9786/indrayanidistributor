@@ -1,17 +1,17 @@
 # Indrayani Distributor — B2B Ordering Portal
 
-A production B2B ordering portal for **Indrayani Distributor** (India). Medical shops, hospitals, and clinics search for their registered account, verify via the last 4 digits of their mobile number, browse 4,200+ pharmaceutical and surgical products, and place direct order requests (no payment gateway—payment is settled directly with the distributor). The admin receives instant alerts via **WhatsApp (Meta Cloud API / Twilio provider interface + direct `wa.me` links to `+91 9372035310`)**, and **Supabase Realtime** sound + toast notifications. Buyers can also send their order summary directly to the distributor on WhatsApp after checkout.
+Production B2B wholesale ordering portal for **Indrayani Distributor** (`https://www.indrayanidistributors.com`). Registered medical shops, hospitals, and clinics sign in with their shop name and shared buyer access code, browse medicines, injections, and surgical items across 18 organized categories without seeing trade rates or totals, and submit wholesale order requests for direct billing. Admins review orders (with full trade rates, GST, and grade controls), manage products/images/categories, and receive instant alerts via **Meta WhatsApp Cloud API**, direct `wa.me` links, and **Supabase Realtime**.
 
 ---
 
 ## Tech Stack
 
-- **Framework:** Next.js 14 (App Router), TypeScript, Tailwind CSS, shadcn/ui primitives
-- **Database, Auth & Realtime:** Supabase (PostgreSQL + `pg_trgm` & `unaccent`, Row Level Security, Supabase Auth for Admin, Supabase Realtime)
-- **Notifications:** WhatsApp Cloud API / Twilio behind a `WhatsAppProvider` interface (`src/lib/whatsapp/provider.ts`) plus zero-config `wa.me` order messaging to `+91 9372035310` (SMTP email alerts removed)
-- **Data Cleaning & Importers:** SheetJS (`xlsx`), Zod, custom fuzzy deduplication pipeline (`src/lib/clean/`)
+- **Framework:** Next.js 14 (App Router), TypeScript, Tailwind CSS, Radix UI primitives
+- **Database, Storage & Realtime:** Supabase (PostgreSQL, Row Level Security, Storage bucket `product-images`, Realtime)
+- **Authentication:** Signed `httpOnly` HMAC-SHA256 cookies for Buyer (`12h`) and Admin (`12h`) sessions with IP + DB lockout and global session revocation (`admin_sessions_revoked_at`)
+- **Notifications:** Meta WhatsApp Cloud API (`WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`) with template-first delivery, plain-text fallback, 3x retry, sanitized `notification_logs`, and `wa.me` fallback links
 - **Testing:** Vitest (`npm test`)
-- **Deployment:** Vercel (free `.vercel.app` domain)
+- **Hosting:** Vercel (`bom1` Mumbai region)
 
 ---
 
@@ -19,120 +19,103 @@ A production B2B ordering portal for **Indrayani Distributor** (India). Medical 
 
 ### Prerequisites
 - Node.js 20+
-- A free [Supabase](https://supabase.com) project
-- (Optional for automated Cloud API messages) Meta WhatsApp Cloud API credentials (or use zero-config direct `wa.me` WhatsApp buttons out of the box)
+- A [Supabase](https://supabase.com) project
+- (Optional for automated Cloud API messages) Meta WhatsApp Cloud API credentials
 
 ### Install Dependencies
 ```bash
 npm install
 ```
 
-### Configure Environment Variables
-Create a local `.env.local` file (never commit `.env*` files to git) and add every variable listed in [docs/ENV_CHECKLIST.md](docs/ENV_CHECKLIST.md):
-
-| Variable | Required | Description |
-| :--- | :--- | :--- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Your Supabase Project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Supabase `anon` public key (used only for Admin Auth & Realtime) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Yes | Supabase `service_role` secret key (**server-only**, never expose to client) |
-| `BUYER_SESSION_SECRET` | Yes | Random 32+ char hex secret (`openssl rand -hex 32`) for HMAC-SHA256 signing of the 12-hour `httpOnly` buyer cookie |
-| `NEXT_PUBLIC_SITE_URL` | Yes | Public app URL (`http://localhost:3000` locally, `https://your-app.vercel.app` in production) |
-| `ADMIN_EMAIL` | Prod | Admin Supabase Auth login email |
-| `WHATSAPP_PROVIDER` | Optional | `meta` (default) or `twilio` |
-| `WHATSAPP_TOKEN` | Optional | Meta permanent System User access token (enables automated Cloud API sends) |
-| `WHATSAPP_PHONE_NUMBER_ID` | Optional | Meta WhatsApp Business Phone Number ID |
-| `ADMIN_WHATSAPP_NUMBER` | Optional | Distributor WhatsApp number with country code, digits only (defaults to `919372035310`) |
-| `WHATSAPP_TEMPLATE_NAME` | Prod | Approved Meta template name (`indrayani_new_order_alert`) |
-| `TWILIO_ACCOUNT_SID` | If Twilio | Twilio Account SID (when `WHATSAPP_PROVIDER=twilio`) |
-| `TWILIO_AUTH_TOKEN` | If Twilio | Twilio Auth Token |
-| `TWILIO_WHATSAPP_FROM` | If Twilio | Twilio WhatsApp sender (e.g. `whatsapp:+14155238886`) |
+### Environment Variables
+Create `.env.local` (gitignored; never commit) using the complete reference in [docs/ENV_CHECKLIST.md](docs/ENV_CHECKLIST.md).
+- Set all required Supabase, session secret, shared buyer/admin password, `OWNER_WHATSAPP_NUMBER`, and `NEXT_PUBLIC_SITE_URL` variables.
+- Template names default to `order_received_owner` and `order_placed_buyer`.
 
 ---
 
-## 2. Supabase Database Setup (Migrations, RLS & Admin User)
+## 2. Supabase Database Setup
 
-1. Open your **Supabase Dashboard → SQL Editor** and run all migrations in order:
-   - `supabase/migrations/0001_initial_schema.sql`
-   - `supabase/migrations/0002_rls_and_functions.sql`
-   - `supabase/migrations/0003_stage_a_settings_and_gst.sql`
-   - `supabase/migrations/0004_callback_requests.sql`
-   - `supabase/migrations/0005_categories_and_rules.sql` (18 official categories + `category_rules` table)
-   - `supabase/migrations/0006_product_images.sql` (`product-images` bucket + product image columns)
-2. Set or reset the admin password interactively (never stored in any file):
-   ```bash
-   npm run admin:set-password
-   ```
-   *(You can also change your password anytime from `/admin/settings` → **Change Password**, or initially create the account with `npm run setup:admin`.)*
+Open your **Supabase Dashboard → SQL Editor** and run all migrations in order:
+1. `supabase/migrations/0001_initial_schema.sql`
+2. `supabase/migrations/0002_rls_and_functions.sql`
+3. `supabase/migrations/0003_stage_a_settings_and_gst.sql`
+4. `supabase/migrations/0004_callback_requests.sql`
+5. `supabase/migrations/0005_categories_and_rules.sql`
+6. `supabase/migrations/0006_product_images.sql`
+7. `supabase/migrations/0007_storefront_and_buyer_settings.sql`
 
 ---
 
-## 3. Data Inspection, Cleaning & Import
+## 3. Data Cleaning, Categories & Images
 
-Customer and product data files (`/data`, `/data/output`, `*.csv`, `*.xlsx`, `*.xls`, `*.pdf`) are excluded from git via `.gitignore`.
-
-1. **Inspect raw Excel/CSV files:**
-   ```bash
-   npm run inspect:data
-   ```
-2. **Run cleaning & deduplication pipeline** (outputs `data/output/cleaned-buyers.csv`, `data/output/cleaned-products.csv`, and `data/output/review-needed.csv`):
-   ```bash
-   npm run clean:data
-   ```
-3. **Load cleaned data into Supabase** (idempotent upserts):
-   ```bash
-   npm run import:buyers
-   npm run import:products
-   ```
-4. **Ongoing uploads:** Admins can also upload `.xlsx`, `.xls`, or `.csv` files directly at **`/admin/import`** with auto-suggested column mapping, validation preview, and import history.
+Customer spreadsheets, backups, PDFs, and `.env*` files stay out of git via `.gitignore`.
+- `npm run inspect:data` — Inspect raw Excel/CSV files
+- `npm run clean:data` — Clean and deduplicate buyer/product datasets
+- `npm run import:buyers` / `npm run import:products` — Idempotent Supabase upserts
+- **`/admin/categories`** — Manage keyword/regex rules for the 18 official categories
+- **`/admin/products` & `/admin/products/import-images`** — Upload individual or bulk/ZIP product images (server-side WebP resizing + EXIF auto-rotation; manual images are never overwritten)
 
 ---
 
-## 4. WhatsApp Setup (Order Alerts & Owner Self-Messaging)
+## 4. Meta WhatsApp Cloud API Setup
 
-Order alerts and buyer order messages use WhatsApp only (`+91 9372035310` default):
+When `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, and `OWNER_WHATSAPP_NUMBER` are configured:
+- Every new order, blocked inquiry, callback request, and registration request sends an automated alert to `OWNER_WHATSAPP_NUMBER`.
+- Buyer order confirmations are **OFF by default** (`Send order confirmations to buyers` in `/admin/settings` → **WhatsApp**), contain **no rates or totals**, and can be enabled once your templates are approved.
+- If `WHATSAPP_TOKEN` or `WHATSAPP_PHONE_NUMBER_ID` is omitted, order creation still succeeds cleanly (`status = skipped` in `notification_logs`), and admins retain `wa.me` **Send on WhatsApp** buttons and live Realtime toast alerts.
 
-1. **Out-of-the-box (`wa.me` direct links):**
-   - After placing an order, buyers see **Send Order on WhatsApp** linking directly to `+91 9372035310` with the prefilled order ID, item count, and total estimate.
-   - On `/admin/orders/<id>` and new-order toast alerts, the owner has a **Send on WhatsApp** button linking to `+91 9372035310` (`or ADMIN_WHATSAPP_NUMBER` / **Owner WhatsApp Number** in `/admin/settings`) so the owner can message himself with the full order-received summary (`New order IND-XXXX received from ...`).
+### Meta Business Manager Steps
+1. Open [Meta for Developers](https://developers.facebook.com/) → **My Apps → Create App → Business** → add the **WhatsApp** product.
+2. Add your business phone number under **WhatsApp → API Setup** and copy the **Phone Number ID** (`WHATSAPP_PHONE_NUMBER_ID`).
+3. Create a **System User** in **Meta Business Settings → Users → System Users** with `whatsapp_business_messaging` and `whatsapp_business_management` permissions, and generate a permanent token (`WHATSAPP_TOKEN`).
+4. In **WhatsApp Manager → Message Templates**, create these two **Utility** templates in **English (`en`)**:
 
-2. **Optional Automated Cloud API Delivery (Meta / Twilio):**
-   - Go to [Meta for Developers](https://developers.facebook.com/) → **My Apps → Create App** → **Business** → add **WhatsApp**.
-   - Set `WHATSAPP_PHONE_NUMBER_ID` and permanent `WHATSAPP_TOKEN` in `.env.local` / Vercel.
-   - Register the Utility template `indrayani_new_order_alert` (`{{1}}`..`{{6}}`) and set `WHATSAPP_TEMPLATE_NAME=indrayani_new_order_alert`.
-   - When Cloud API is configured, both the owner alert (`ADMIN_WHATSAPP_NUMBER`, default `919372035310`) and buyer confirmation WhatsApp message (suppressed when `DEMO_MODE=true`) dispatch automatically on order creation.
+   - **Owner Alert Template** (`WHATSAPP_TEMPLATE_OWNER` = `order_received_owner`):
+     ```text
+     New order {{1}} received from {{2}} ({{3}}). {{4}} items. Open: {{5}}
+     ```
+     Variables: `{{1}}` Order ID, `{{2}}` Buyer Name, `{{3}}` Area/City, `{{4}}` Item Count, `{{5}}` Admin Order URL.
 
-*(To switch to Twilio later, set `WHATSAPP_PROVIDER=twilio` plus `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_WHATSAPP_FROM`.)*
+   - **Buyer Confirmation Template** (`WHATSAPP_TEMPLATE_BUYER` = `order_placed_buyer`):
+     ```text
+     Hello {{1}}, your order {{2}} has been placed successfully with Indrayani Distributor. {{3}} items. We will confirm it with you shortly.
+     ```
+     Variables: `{{1}}` Buyer Name, `{{2}}` Order ID, `{{3}}` Item Count.
+
+5. Use **Send test WhatsApp** in `/admin/settings` → **WhatsApp** to verify delivery to `OWNER_WHATSAPP_NUMBER`.
 
 ---
 
-## 5. Deploy to Vercel (Mumbai `bom1` Region)
+## 5. Deploy to Vercel (`www.indrayanidistributors.com`)
 
-`vercel.json` pins Serverless Functions to Mumbai (`bom1`) to minimize latency to the database.
+`vercel.json` pins Serverless Functions to Mumbai (`bom1`).
 
-1. Review [docs/ENV_CHECKLIST.md](docs/ENV_CHECKLIST.md) and confirm every required production variable is ready.
-2. Push your repository to a **private** GitHub repo (verify `git status` excludes `/data`, `/backups`, `.env.local`, `*.pdf`, `*.xlsx`, `*.csv`).
-3. Go to [Vercel](https://vercel.com) → **Add New Project** → import the private GitHub repository.
-4. Add all required environment variables from [docs/ENV_CHECKLIST.md](docs/ENV_CHECKLIST.md) in **Project Settings → Environment Variables**.
-   - Set `NEXT_PUBLIC_SITE_URL` to your production domain (e.g. `https://your-domain.vercel.app`) so metadata, `robots.txt`, `sitemap.xml`, and WhatsApp order links resolve to production.
-   - Ensure `DEMO_MODE` is `false` (or unset) and remove `DEMO_ALERT_WHATSAPP`.
-5. Click **Deploy**, then test `/sitemap.xml`, `/robots.txt` (verify `/admin` disallowed), and **Send test WhatsApp** inside `/admin/settings`.
-6. In **Supabase Dashboard → Authentication → URL Configuration**, add your production URL (`https://your-domain.vercel.app/**`) to **Redirect URLs**.
+1. Push `main` to the private GitHub repository.
+2. In **Vercel → Project Settings → Environment Variables**, configure every server-only secret from [docs/ENV_CHECKLIST.md](docs/ENV_CHECKLIST.md) (`BUYER_SHARED_PASSWORD`, `ADMIN_LOGIN_PASSWORD`, `OWNER_WHATSAPP_NUMBER`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `BUYER_SESSION_SECRET`, `ADMIN_SESSION_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, etc.) and `NEXT_PUBLIC_*` public variables.
+3. In **Vercel → Project → Settings → Domains**:
+   - Attach `www.indrayanidistributors.com` to Production (no redirect).
+   - Set bare `indrayanidistributors.com` to redirect **308** to `https://www.indrayanidistributors.com`.
+4. In **Supabase → Authentication → URL Configuration**:
+   - Set **Site URL** to `https://www.indrayanidistributors.com`.
+   - Add `https://www.indrayanidistributors.com/**` and `https://indrayanidistributors.com/**` to **Redirect URLs**.
+5. Redeploy Production so updated environment variables take effect.
 
 ### Go-Live Checklist
-- [ ] Run migrations `0001` through `0006` in Supabase SQL Editor.
-- [ ] Set a strong 12+ character admin password (`npm run admin:set-password` or `/admin/settings` → Change Password).
-- [ ] Set `DEMO_MODE=false` (or remove it) in Vercel and clear `DEMO_ALERT_*` vars.
-- [ ] Verify owner WhatsApp number (`+91 9372035310` or custom) and distributor business details in `/admin/settings`.
-- [ ] Delete any test orders before handing the portal over to buyers.
+- [ ] Run migrations `0001` through `0007` in Supabase SQL Editor.
+- [ ] Configure `BUYER_SHARED_PASSWORD`, strong 12+ char `ADMIN_LOGIN_PASSWORD`, and `OWNER_WHATSAPP_NUMBER` in Vercel.
+- [ ] Complete Business Details (DL 20B/21B, GSTIN, address, timings, cut-off, delivery areas, return norms) in `/admin/settings`.
+- [ ] Verify `/robots.txt` disallows `/admin` and `/sitemap.xml` uses `https://www.indrayanidistributors.com`.
+- [ ] Delete any test orders before handing over to buyers; keep **Send order confirmations to buyers** OFF until ready for live buyer messaging.
 
 ---
 
-## 7. Verification Commands
+## 6. Verification Commands
 
 ```bash
 npm run dev          # Local dev server (http://localhost:3000)
 npx tsc --noEmit     # TypeScript check
-npm test             # Run Vitest unit & security tests
 npm run lint         # ESLint check
+npm test             # Run Vitest unit & security tests
 npm run build        # Production Next.js build
 ```
