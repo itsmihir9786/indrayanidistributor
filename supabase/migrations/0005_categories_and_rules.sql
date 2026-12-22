@@ -174,3 +174,5 @@ $$;
 
 revoke all on function public.get_public_category_counts() from public;
 grant execute on function public.get_public_category_counts() to service_role;
+
+grant all on table public.categories, public.category_rules to service_role, authenticated;
