@@ -19,6 +19,9 @@ create index if not exists idx_search_synonyms_enabled
 
 alter table public.search_synonyms enable row level security;
 
+revoke all on table public.search_synonyms from anon, authenticated;
+grant all on table public.search_synonyms to service_role;
+
 drop policy if exists "search_synonyms_service_only" on public.search_synonyms;
 create policy "search_synonyms_service_only"
   on public.search_synonyms
