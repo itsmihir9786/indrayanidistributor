@@ -150,10 +150,10 @@ export function searchLocalProducts(params: {
   category?: string;
   stock?: string;
   hideOutOfStock?: boolean;
-  sort?: 'relevance' | 'name_asc' | 'name_desc' | 'rate_asc' | 'rate_desc';
+  sort?: 'relevance' | 'name_asc' | 'name_desc';
   page?: number;
   pageSize?: number;
-  canSeeRates: boolean;
+  showMrp?: boolean;
 }): { products: PublicProduct[]; totalCount: number; page: number; pageSize: number } {
   const store = getLocalStore();
   const q = buildNormalizedName(params.query || '');
@@ -225,12 +225,6 @@ export function searchLocalProducts(params: {
   matched.sort((a, b) => {
     if (sort === 'name_asc') return a.product.name.localeCompare(b.product.name);
     if (sort === 'name_desc') return b.product.name.localeCompare(a.product.name);
-    if (sort === 'rate_asc' && params.canSeeRates) {
-      return a.product.rate - b.product.rate || a.product.name.localeCompare(b.product.name);
-    }
-    if (sort === 'rate_desc' && params.canSeeRates) {
-      return b.product.rate - a.product.rate || a.product.name.localeCompare(b.product.name);
-    }
     if (Math.abs(b.score - a.score) > 0.001) return b.score - a.score;
     const sa = stockOrder[a.product.stock_status] ?? 0;
     const sb = stockOrder[b.product.stock_status] ?? 0;
@@ -252,9 +246,7 @@ export function searchLocalProducts(params: {
         : null,
     pack: p.pack,
     hsn: p.hsn,
-    mrp: p.mrp,
-    rate: params.canSeeRates ? p.rate : null,
-    gst_percent: p.gst_percent,
+    mrp: params.showMrp ? p.mrp : null,
     stock_status: p.stock_status,
     image_url: p.image_url ?? null,
     image_thumb_url: p.image_thumb_url ?? null,

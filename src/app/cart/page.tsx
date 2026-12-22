@@ -19,7 +19,6 @@ import {
 import { toast } from "sonner";
 import { computeCartTotals, useB2BCart } from "@/lib/cart/store";
 import { sanitizeClientErrorMessage } from "@/lib/security/safe-error";
-import { formatINR } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -104,8 +103,7 @@ export default function CartPage() {
     );
   }
 
-  const { hasVisibleRates, subtotalEstimate, gstEstimate, totalEstimate } =
-    computeCartTotals(items);
+  const { totalQty, itemCount } = computeCartTotals(items);
 
   const handlePlaceOrder = async () => {
     if (!buyer) {
@@ -246,7 +244,6 @@ export default function CartPage() {
           <div className="lg:col-span-7 space-y-3">
             {items.map((item) => {
               const isFlagged = problemIds.includes(item.productId);
-              const lineSub = (item.rate ?? 0) * item.qty;
               return (
                 <div
                   key={item.productId}
@@ -257,15 +254,7 @@ export default function CartPage() {
                   <div className="min-w-0">
                     <p className="text-sm sm:text-base font-bold text-slate-900">{item.name}</p>
                     <p className="text-xs text-slate-500">
-                      {[item.company, item.pack].filter(Boolean).join(" · ") || "Standard Pack"} ·
-                      GST {item.gstPercent}%
-                    </p>
-                    <p className="mt-1 text-xs font-semibold text-teal-700">
-                      {item.rate !== null
-                        ? `Rate: ${formatINR(item.rate)} / unit`
-                        : buyer
-                          ? "Rate on confirmation"
-                          : "Rate unlocked after shop verification"}
+                      {[item.company, item.pack].filter(Boolean).join(" · ") || "Standard Pack"}
                     </p>
                   </div>
 
@@ -296,10 +285,6 @@ export default function CartPage() {
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>
-                    </div>
-
-                    <div className="w-24 text-right text-sm font-extrabold text-slate-900">
-                      {item.rate !== null ? formatINR(lineSub) : "—"}
                     </div>
 
                     <button
@@ -339,29 +324,13 @@ export default function CartPage() {
                 <div className="border-t pt-3 space-y-2 text-sm">
                   <div className="flex justify-between text-slate-600">
                     <span>Total Items</span>
-                    <span className="font-semibold">{items.length}</span>
+                    <span className="font-semibold">
+                      {itemCount} ({totalQty} units)
+                    </span>
                   </div>
-                  {hasVisibleRates ? (
-                    <>
-                      <div className="flex justify-between text-slate-600">
-                        <span>Subtotal (Excl. GST)</span>
-                        <span className="font-semibold">{formatINR(subtotalEstimate)}</span>
-                      </div>
-                      <div className="flex justify-between text-slate-600">
-                        <span>Estimated GST</span>
-                        <span className="font-semibold">{formatINR(gstEstimate)}</span>
-                      </div>
-                      <div className="flex justify-between border-t pt-2 font-extrabold text-slate-900 text-base">
-                        <span>Estimated Total (Incl. GST)</span>
-                        <span>{formatINR(totalEstimate)}</span>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="flex justify-between font-extrabold text-slate-900 text-base">
-                      <span>Estimated Total</span>
-                      <span>{buyer ? "On confirmation" : "Shown after verify"}</span>
-                    </div>
-                  )}
+                  <div className="rounded-xl border border-teal-200/80 bg-teal-50/70 px-3 py-2 text-xs font-semibold text-teal-900">
+                    The distributor will confirm pricing and billing with you.
+                  </div>
                 </div>
 
                 {/* Inline Buyer Identification & Place Order */}

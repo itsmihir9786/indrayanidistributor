@@ -9,10 +9,14 @@ import { createAdminClient } from '@/lib/supabase/admin';
 
 export const dynamic = 'force-dynamic';
 
-const ratesQuerySchema = z.object({
+const statusQuerySchema = z.object({
   productIds: z.array(z.string().uuid()).min(1).max(200),
 });
 
+/**
+ * Refreshes stock status and optional MRP (when enabled by admin) for cart items.
+ * Never selects or returns trade rates, GST, or totals.
+ */
 export async function POST(request: Request) {
   try {
     const session = await getBuyerSessionFromCookies();
@@ -21,7 +25,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json().catch(() => null);
-    const parsed = ratesQuerySchema.safeParse(body);
+    const parsed = statusQuerySchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid product IDs' }, { status: 400 });
     }
@@ -35,42 +39,45 @@ export async function POST(request: Request) {
         .filter((p) => p.active && idSet.has(p.id))
         .map((p) => ({
           id: p.id,
-          mrp: p.mrp,
-          rate: settings.showRates ? p.rate : null,
-          gst_percent: p.gst_percent,
+          mrp: settings.showMrp ? p.mrp : null,
           stock_status: p.stock_status,
         }));
 
       return NextResponse.json({
-        showRates: settings.showRates,
+        showMrp: settings.showMrp,
         items,
       });
     }
 
     const supabase = createAdminClient();
+    const cols = settings.showMrp ? 'id, mrp, stock_status' : 'id, stock_status';
     const { data, error } = await supabase
       .from('products')
-      .select('id, mrp, rate, gst_percent, stock_status')
+      .select(cols)
       .eq('active', true)
       .in('id', parsed.data.productIds);
 
     if (error) {
-      return logAndSanitizeError('api/products/rates', error, 'Unable to refresh product rates.');
+      return logAndSanitizeError('api/products/rates', error, 'Unable to refresh item status.');
     }
 
-    const items = (data || []).map((p) => ({
+    const rows = ((data || []) as unknown) as {
+      id: string;
+      mrp?: number | string | null;
+      stock_status: string;
+    }[];
+
+    const items = rows.map((p) => ({
       id: String(p.id),
-      mrp: p.mrp !== null && p.mrp !== undefined ? Number(p.mrp) : null,
-      rate: settings.showRates ? Number(p.rate) : null,
-      gst_percent: Number(p.gst_percent || 0),
+      mrp: settings.showMrp && p.mrp !== null && p.mrp !== undefined ? Number(p.mrp) : null,
       stock_status: p.stock_status,
     }));
 
     return NextResponse.json({
-      showRates: settings.showRates,
+      showMrp: settings.showMrp,
       items,
     });
   } catch (err) {
-    return logAndSanitizeError('api/products/rates', err, 'Unable to refresh product rates.');
+    return logAndSanitizeError('api/products/rates', err, 'Unable to refresh item status.');
   }
 }

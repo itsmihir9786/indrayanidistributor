@@ -3,7 +3,6 @@ import { sanitizeImportedText } from '@/lib/clean';
 import { isSupabaseConfigured } from '@/lib/env';
 import { getLocalStore } from '@/lib/local-store';
 import { createErrorRef } from '@/lib/security/safe-error';
-import { getPublicAppSettings } from '@/lib/settings/public';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { BuyerGrade, GradeSettingRow, OrderStatus } from '@/lib/supabase/types';
 import { evaluateGradeRule } from './grade-rules';
@@ -26,9 +25,7 @@ export interface SafeOrderItem {
   product_id: string | null;
   product_name_snapshot: string;
   pack_snapshot: string | null;
-  gst_percent_snapshot: number;
   qty: number;
-  rate_snapshot: number | null;
 }
 
 export interface SafeOrderView {
@@ -36,9 +33,6 @@ export interface SafeOrderView {
   status: OrderStatus;
   payment_mode: 'direct';
   notes: string | null;
-  subtotal_estimate: number | null;
-  gst_estimate: number | null;
-  total_estimate: number | null;
   created_at: string;
   updated_at: string;
   items: SafeOrderItem[];
@@ -108,23 +102,6 @@ export interface OrderNotificationHooks {
   }) => Promise<void>;
 }
 
-function computeBreakdownFromItems(
-  items: { qty: number; rate_snapshot: number; gst_percent_snapshot: number }[]
-): { subtotal: number; gst: number; total: number } {
-  let subtotal = 0;
-  let gst = 0;
-  for (const it of items) {
-    const lineSub = Number(it.rate_snapshot || 0) * Number(it.qty || 0);
-    const lineGst = lineSub * (Math.max(0, Number(it.gst_percent_snapshot || 0)) / 100);
-    subtotal += lineSub;
-    gst += lineGst;
-  }
-  const subtotalEstimate = Math.round(subtotal * 100) / 100;
-  const gstEstimate = Math.round(gst * 100) / 100;
-  const totalEstimate = Math.round((subtotalEstimate + gstEstimate) * 100) / 100;
-  return { subtotal: subtotalEstimate, gst: gstEstimate, total: totalEstimate };
-}
-
 /**
  * Places a B2B order for a verified buyer.
  * - Recomputes every line rate, GST, and total strictly from the `products` table.
@@ -140,7 +117,6 @@ export async function placeOrderForBuyer(
   hooks?: OrderNotificationHooks
 ): Promise<PlaceOrderOutcome> {
   const useLocal = !isSupabaseConfigured();
-  const settings = await getPublicAppSettings();
 
   // Merge duplicate productIds if sent by client
   const mergedQty = new Map<string, number>();
@@ -391,9 +367,6 @@ export async function placeOrderForBuyer(
       status: orderStatus,
       payment_mode: 'direct',
       notes: cleanNotes,
-      subtotal_estimate: settings.showRates ? subtotalEstimate : null,
-      gst_estimate: settings.showRates ? gstEstimate : null,
-      total_estimate: settings.showRates ? totalEstimate : null,
       created_at: nowIso,
       updated_at: nowIso,
       items: computedItems.map((it, idx) => ({
@@ -401,9 +374,7 @@ export async function placeOrderForBuyer(
         product_id: it.product_id,
         product_name_snapshot: it.product_name_snapshot,
         pack_snapshot: it.pack_snapshot,
-        gst_percent_snapshot: it.gst_percent_snapshot,
         qty: it.qty,
-        rate_snapshot: settings.showRates ? it.rate_snapshot : null,
       })),
     };
 
@@ -541,9 +512,6 @@ export async function placeOrderForBuyer(
     status: orderRow.status as OrderStatus,
     payment_mode: 'direct',
     notes: orderRow.notes ? String(orderRow.notes) : null,
-    subtotal_estimate: settings.showRates ? subtotalEstimate : null,
-    gst_estimate: settings.showRates ? gstEstimate : null,
-    total_estimate: settings.showRates ? totalEstimate : null,
     created_at: String(orderRow.created_at),
     updated_at: String(orderRow.updated_at),
     items: (insertedItems || []).map((it) => ({
@@ -551,9 +519,7 @@ export async function placeOrderForBuyer(
       product_id: it.product_id ? String(it.product_id) : null,
       product_name_snapshot: String(it.product_name_snapshot),
       pack_snapshot: it.pack_snapshot ? String(it.pack_snapshot) : null,
-      gst_percent_snapshot: Number(it.gst_percent_snapshot || 0),
       qty: Number(it.qty),
-      rate_snapshot: settings.showRates ? Number(it.rate_snapshot) : null,
     })),
   };
 
@@ -565,36 +531,14 @@ export async function placeOrderForBuyer(
   };
 }
 
-function mapRawOrderToSafeView(
-  o: Record<string, unknown>,
-  showRates: boolean
-): SafeOrderView {
+function mapRawOrderToSafeView(o: Record<string, unknown>): SafeOrderView {
   const rawItems = (o.order_items as Record<string, unknown>[]) || [];
-  const breakdown = computeBreakdownFromItems(
-    rawItems.map((it) => ({
-      qty: Number(it.qty || 0),
-      rate_snapshot: Number(it.rate_snapshot || 0),
-      gst_percent_snapshot: Number(it.gst_percent_snapshot || 0),
-    }))
-  );
-
-  const subVal =
-    o.subtotal_estimate !== undefined && o.subtotal_estimate !== null
-      ? Number(o.subtotal_estimate)
-      : breakdown.subtotal;
-  const gstVal =
-    o.gst_estimate !== undefined && o.gst_estimate !== null
-      ? Number(o.gst_estimate)
-      : breakdown.gst;
 
   return {
     id: String(o.id),
     status: o.status as OrderStatus,
     payment_mode: 'direct',
     notes: o.notes ? String(o.notes) : null,
-    subtotal_estimate: showRates ? subVal : null,
-    gst_estimate: showRates ? gstVal : null,
-    total_estimate: showRates ? Number(o.total_estimate) : null,
     created_at: String(o.created_at),
     updated_at: String(o.updated_at),
     items: rawItems.map((it) => ({
@@ -602,9 +546,7 @@ function mapRawOrderToSafeView(
       product_id: it.product_id ? String(it.product_id) : null,
       product_name_snapshot: String(it.product_name_snapshot),
       pack_snapshot: it.pack_snapshot ? String(it.pack_snapshot) : null,
-      gst_percent_snapshot: Number(it.gst_percent_snapshot || 0),
       qty: Number(it.qty),
-      rate_snapshot: showRates ? Number(it.rate_snapshot) : null,
     })),
   };
 }
@@ -619,12 +561,11 @@ export async function getOrdersForBuyer(buyerId: string): Promise<SafeOrderView[
   }
 
   const supabase = createAdminClient();
-  const settings = await getPublicAppSettings();
 
   const { data: orders, error } = await supabase
     .from('orders')
     .select(
-      '*, order_items(id, product_id, product_name_snapshot, pack_snapshot, gst_percent_snapshot, qty, rate_snapshot)'
+      'id, status, payment_mode, notes, created_at, updated_at, order_items(id, product_id, product_name_snapshot, pack_snapshot, qty)'
     )
     .eq('buyer_id', buyerId)
     .order('created_at', { ascending: false })
@@ -635,7 +576,7 @@ export async function getOrdersForBuyer(buyerId: string): Promise<SafeOrderView[
   }
 
   return (orders || []).map((o) =>
-    mapRawOrderToSafeView(o as Record<string, unknown>, settings.showRates)
+    mapRawOrderToSafeView(o as Record<string, unknown>)
   );
 }
 
@@ -650,12 +591,11 @@ export async function getOrderByIdForBuyer(
   }
 
   const supabase = createAdminClient();
-  const settings = await getPublicAppSettings();
 
   const { data: o, error } = await supabase
     .from('orders')
     .select(
-      '*, order_items(id, product_id, product_name_snapshot, pack_snapshot, gst_percent_snapshot, qty, rate_snapshot)'
+      'id, status, payment_mode, notes, created_at, updated_at, order_items(id, product_id, product_name_snapshot, pack_snapshot, qty)'
     )
     .eq('id', orderId)
     .eq('buyer_id', buyerId)
@@ -663,5 +603,5 @@ export async function getOrderByIdForBuyer(
 
   if (error || !o) return null;
 
-  return mapRawOrderToSafeView(o as Record<string, unknown>, settings.showRates);
+  return mapRawOrderToSafeView(o as Record<string, unknown>);
 }

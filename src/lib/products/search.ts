@@ -11,36 +11,28 @@ import { getPublicAppSettings } from '@/lib/settings/public';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { PublicProduct, StockStatus } from '@/lib/supabase/types';
 
-export type ProductSortOption =
-  | 'relevance'
-  | 'name_asc'
-  | 'name_desc'
-  | 'rate_asc'
-  | 'rate_desc';
+export type ProductSortOption = 'relevance' | 'name_asc' | 'name_desc';
 
 export interface ProductSearchResult {
   products: PublicProduct[];
   totalCount: number;
   page: number;
   pageSize: number;
-  showRates: boolean;
-  ratesRequireVerification: boolean;
+  showMrp: boolean;
+  showOutOfStock: boolean;
 }
 
-interface RpcProductRow {
+interface SafeProductRow {
   id: string;
   name: string;
   company: string | null;
   category: string | null;
   pack: string | null;
   hsn: string | null;
-  mrp: number | string | null;
-  rate: number | string;
-  gst_percent: number | string;
+  mrp?: number | string | null;
   stock_status: StockStatus;
   image_url?: string | null;
   image_thumb_url?: string | null;
-  total_count?: number | string;
 }
 
 function resolvePublicCategoryFilter(rawCategory?: string): {
@@ -59,7 +51,7 @@ function resolvePublicCategoryFilter(rawCategory?: string): {
   return { blocked: false, category: trimmed };
 }
 
-function mapRowToPublicProduct(r: RpcProductRow, canSeeRates: boolean): PublicProduct {
+function mapRowToPublicProduct(r: SafeProductRow, showMrp: boolean): PublicProduct {
   return {
     id: String(r.id),
     name: String(r.name),
@@ -70,9 +62,7 @@ function mapRowToPublicProduct(r: RpcProductRow, canSeeRates: boolean): PublicPr
         : null,
     pack: r.pack ? String(r.pack) : null,
     hsn: r.hsn ? String(r.hsn) : null,
-    mrp: r.mrp !== null && r.mrp !== undefined ? Number(r.mrp) : null,
-    rate: canSeeRates ? Number(r.rate) : null,
-    gst_percent: Number(r.gst_percent || 0),
+    mrp: showMrp && r.mrp !== null && r.mrp !== undefined ? Number(r.mrp) : null,
     stock_status: r.stock_status,
     image_url: r.image_url ? String(r.image_url) : null,
     image_thumb_url: r.image_thumb_url ? String(r.image_thumb_url) : null,
@@ -122,32 +112,32 @@ export async function searchProductsPublic(params: {
   sort?: ProductSortOption;
   page?: number;
   pageSize?: number;
-  isVerifiedBuyer?: boolean;
 }): Promise<ProductSearchResult> {
   const settings = await getPublicAppSettings();
-  const canSeeRates = settings.showRates && Boolean(params.isVerifiedBuyer);
+  const showMrp = settings.showMrp;
   const page = Math.max(1, params.page || 1);
   const pageSize = Math.min(100, Math.max(1, params.pageSize || 40));
 
   const resolvedCat = resolvePublicCategoryFilter(params.category);
-  // Never allow public queries to filter by hidden internal 'Uncategorised' bucket
   if (resolvedCat.blocked) {
     return {
       products: [],
       totalCount: 0,
       page,
       pageSize,
-      showRates: canSeeRates,
-      ratesRequireVerification: settings.showRates && !params.isVerifiedBuyer,
+      showMrp,
+      showOutOfStock: settings.showOutOfStock,
     };
   }
 
-  // Only allow rate sorting when buyer is allowed to view rates
-  const rawSort = params.sort || 'relevance';
   const effectiveSort: ProductSortOption =
-    !canSeeRates && (rawSort === 'rate_asc' || rawSort === 'rate_desc')
-      ? 'name_asc'
-      : rawSort;
+    params.sort === 'name_desc'
+      ? 'name_desc'
+      : params.sort === 'name_asc'
+        ? 'name_asc'
+        : 'relevance';
+
+  const hideOutOfStock = !settings.showOutOfStock || (Boolean(params.hideOutOfStock) && !params.stock);
 
   if (!isSupabaseConfigured()) {
     const local = searchLocalProducts({
@@ -155,61 +145,30 @@ export async function searchProductsPublic(params: {
       company: params.company,
       category: resolvedCat.category,
       stock: params.stock,
-      hideOutOfStock: params.hideOutOfStock,
+      hideOutOfStock,
       sort: effectiveSort,
       page,
       pageSize,
-      canSeeRates,
+      showMrp,
     });
     return {
       ...local,
-      showRates: canSeeRates,
-      ratesRequireVerification: settings.showRates && !params.isVerifiedBuyer,
+      showMrp,
+      showOutOfStock: settings.showOutOfStock,
     };
   }
 
   const supabase = createAdminClient();
   const q = buildNormalizedName(params.query || '');
-  const hideOutOfStock = Boolean(params.hideOutOfStock) && !params.stock;
-  const needsDirectQuery = hideOutOfStock || effectiveSort !== 'relevance';
 
-  if (!needsDirectQuery) {
-    const { data, error } = await supabase.rpc('search_products_public', {
-      query_text: q,
-      company_filter: params.company || null,
-      category_filter: resolvedCat.category || null,
-      stock_filter: params.stock || null,
-      page_num: page,
-      page_size: pageSize,
-    });
+  // Explicit public-safe column list: NEVER select rate or gst_percent
+  const safeCols = showMrp
+    ? 'id, name, company, category, pack, hsn, mrp, stock_status'
+    : 'id, name, company, category, pack, hsn, stock_status';
 
-    if (error) {
-      throw new Error(`Product search failed: ${error.message}`);
-    }
-
-    const rows = (data || []) as RpcProductRow[];
-    const totalCount = rows.length > 0 ? Number(rows[0].total_count || 0) : 0;
-    const products = await attachPublicImages(
-      supabase,
-      rows.map((r) => mapRowToPublicProduct(r, canSeeRates))
-    );
-
-    return {
-      products,
-      totalCount,
-      page,
-      pageSize,
-      showRates: canSeeRates,
-      ratesRequireVerification: settings.showRates && !params.isVerifiedBuyer,
-    };
-  }
-
-  // Direct query path supports hideOutOfStock (.neq out_of_stock) and custom sorting without DB schema edits
   let queryBuilder = supabase
     .from('products')
-    .select('id, name, company, category, pack, hsn, mrp, rate, gst_percent, stock_status', {
-      count: 'exact',
-    })
+    .select(safeCols, { count: 'exact' })
     .eq('active', true);
 
   if (params.company) {
@@ -218,7 +177,18 @@ export async function searchProductsPublic(params: {
   if (resolvedCat.category) {
     queryBuilder = queryBuilder.eq('category', resolvedCat.category);
   }
+
   if (params.stock) {
+    if (params.stock === 'out_of_stock' && !settings.showOutOfStock) {
+      return {
+        products: [],
+        totalCount: 0,
+        page,
+        pageSize,
+        showMrp,
+        showOutOfStock: settings.showOutOfStock,
+      };
+    }
     queryBuilder = queryBuilder.eq('stock_status', params.stock);
   } else if (hideOutOfStock) {
     queryBuilder = queryBuilder.neq('stock_status', 'out_of_stock');
@@ -243,16 +213,10 @@ export async function searchProductsPublic(params: {
 
   if (effectiveSort === 'name_desc') {
     queryBuilder = queryBuilder.order('name', { ascending: false });
-  } else if (effectiveSort === 'rate_asc') {
-    queryBuilder = queryBuilder
-      .order('rate', { ascending: true })
-      .order('name', { ascending: true });
-  } else if (effectiveSort === 'rate_desc') {
-    queryBuilder = queryBuilder
-      .order('rate', { ascending: false })
-      .order('name', { ascending: true });
   } else {
-    queryBuilder = queryBuilder.order('name', { ascending: true });
+    queryBuilder = queryBuilder
+      .order('stock_status', { ascending: true })
+      .order('name', { ascending: true });
   }
 
   const from = (page - 1) * pageSize;
@@ -263,18 +227,19 @@ export async function searchProductsPublic(params: {
     throw new Error(`Product search failed: ${error.message}`);
   }
 
-  const rows = (data || []) as RpcProductRow[];
+  const rows = ((data || []) as unknown) as SafeProductRow[];
   const products = await attachPublicImages(
     supabase,
-    rows.map((r) => mapRowToPublicProduct(r, canSeeRates))
+    rows.map((r) => mapRowToPublicProduct(r, showMrp))
   );
+
   return {
     products,
     totalCount: Number(count || 0),
     page,
     pageSize,
-    showRates: canSeeRates,
-    ratesRequireVerification: settings.showRates && !params.isVerifiedBuyer,
+    showMrp,
+    showOutOfStock: settings.showOutOfStock,
   };
 }
 
@@ -298,34 +263,38 @@ export async function getProductFacets(rawCategory?: string): Promise<{
         categories: [...ORDERED_CATEGORIES],
       };
     }
-    const companies = Array.from(
+    const filteredCompanies = Array.from(
       new Set(
         store.products
-          .filter((p) => p.active && p.category === resolvedCat.category && p.company)
+          .filter(
+            (p) =>
+              p.active &&
+              p.company &&
+              p.category?.toLowerCase() === resolvedCat.category.toLowerCase()
+          )
           .map((p) => String(p.company))
       )
     ).sort((a, b) => a.localeCompare(b));
     return {
-      companies,
+      companies: filteredCompanies,
       categories: [...ORDERED_CATEGORIES],
     };
   }
 
   const supabase = createAdminClient();
-  let compQuery = supabase
+  let query = supabase
     .from('products')
     .select('company')
     .eq('active', true)
     .not('company', 'is', null);
 
   if (resolvedCat.category) {
-    compQuery = compQuery.eq('category', resolvedCat.category);
+    query = query.eq('category', resolvedCat.category);
   }
 
-  const compRes = await compQuery.limit(5000);
-
+  const { data } = await query.limit(5000);
   const companies = Array.from(
-    new Set((compRes.data || []).map((r) => String(r.company)).filter(Boolean))
+    new Set((data || []).map((r) => String(r.company)).filter(Boolean))
   ).sort((a, b) => a.localeCompare(b));
 
   return {

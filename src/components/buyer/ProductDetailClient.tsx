@@ -35,12 +35,10 @@ const STOCK_BADGE: Record<StockStatus, { label: string; className: string }> = {
 
 export function ProductDetailClient({
   product,
-  showRates,
-  ratesRequireVerification,
+  showMrp,
 }: {
   product: PublicProduct;
-  showRates: boolean;
-  ratesRequireVerification: boolean;
+  showMrp: boolean;
 }) {
   const addItem = useB2BCart((s) => s.addItem);
   const setDrawerOpen = useB2BCart((s) => s.setDrawerOpen);
@@ -153,40 +151,20 @@ export function ProductDetailClient({
                 <p className="font-bold text-slate-900">{product.hsn || "—"}</p>
               </div>
               <div>
-                <p className="text-slate-500">GST</p>
-                <p className="font-bold text-slate-900">{product.gst_percent}%</p>
+                <p className="text-slate-500">Availability</p>
+                <p className="font-bold text-slate-900">{stockMeta.label}</p>
               </div>
             </div>
 
-            <div className="border-t border-slate-100 pt-3">
-              {showRates && product.rate !== null ? (
-                product.mrp && product.rate > product.mrp ? (
-                  <div>
-                    <p className="text-sm font-bold text-amber-700">
-                      Verify rate with distributor
-                    </p>
-                    <p className="text-xs text-slate-500">MRP {formatINR(product.mrp)}</p>
-                  </div>
-                ) : (
-                  <div className="flex items-baseline gap-3">
-                    <span className="text-2xl font-extrabold text-teal-700">
-                      {formatINR(product.rate)}
-                    </span>
-                    {product.mrp && product.mrp > product.rate && (
-                      <span className="text-sm text-slate-400 line-through">
-                        MRP {formatINR(product.mrp)}
-                      </span>
-                    )}
-                  </div>
-                )
-              ) : (
-                <p className="text-sm font-semibold text-teal-700">
-                  {ratesRequireVerification
-                    ? "Sign in on the header or verify your shop on Cart to view trade rate"
-                    : "Trade rate confirmed directly with distributor"}
-                  {product.mrp ? ` (MRP ${formatINR(product.mrp)})` : ""}
+            <div className="border-t border-slate-100 pt-3 space-y-1">
+              {showMrp && product.mrp !== null && (
+                <p className="text-sm font-bold text-slate-900">
+                  MRP: {formatINR(product.mrp)}
                 </p>
               )}
+              <p className="text-sm font-semibold text-teal-700">
+                The distributor will confirm pricing and billing with you.
+              </p>
             </div>
           </div>
 
@@ -223,10 +201,7 @@ export function ProductDetailClient({
 
             <Button
               type="button"
-              disabled={
-                product.stock_status === "out_of_stock" ||
-                Boolean(product.mrp && product.rate !== null && product.rate > product.mrp)
-              }
+              disabled={product.stock_status === "out_of_stock"}
               onClick={handleAdd}
               className="flex-1 min-h-[44px] bg-teal-600 hover:bg-teal-700 text-sm font-bold"
             >

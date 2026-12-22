@@ -17,7 +17,6 @@ import {
 import { toast } from "sonner";
 import { computeCartTotals, useB2BCart } from "@/lib/cart/store";
 import { sanitizeClientErrorMessage } from "@/lib/security/safe-error";
-import { formatINR } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -38,8 +37,7 @@ export function CartDrawer() {
 
   if (!isOpen) return null;
 
-  const { totalQty, hasVisibleRates, subtotalEstimate, gstEstimate, totalEstimate } =
-    computeCartTotals(items);
+  const { totalQty } = computeCartTotals(items);
 
   const handlePlaceOrder = async () => {
     setPlacing(true);
@@ -191,8 +189,7 @@ export function CartDrawer() {
                           {item.name}
                         </p>
                         <p className="text-xs text-slate-500">
-                          {[item.company, item.pack].filter(Boolean).join(" · ") || "Standard Pack"}{" "}
-                          · GST {item.gstPercent}%
+                          {[item.company, item.pack].filter(Boolean).join(" · ") || "Standard Pack"}
                         </p>
                       </div>
                       <button
@@ -206,17 +203,8 @@ export function CartDrawer() {
                     </div>
 
                     <div className="flex items-center justify-between pt-1">
-                      <div className="text-xs">
-                        {item.rate !== null ? (
-                          <span className="font-bold text-slate-900">
-                            {formatINR(item.rate * item.qty)}{" "}
-                            <span className="font-normal text-slate-500">
-                              ({formatINR(item.rate)} × {item.qty})
-                            </span>
-                          </span>
-                        ) : (
-                          <span className="font-medium text-teal-700">Rate on confirmation</span>
-                        )}
+                      <div className="text-xs font-medium text-teal-700">
+                        Qty: {item.qty}
                       </div>
 
                       <div className="flex items-center rounded-lg border border-slate-200">
@@ -270,27 +258,9 @@ export function CartDrawer() {
 
         {items.length > 0 && (
           <div className="border-t border-slate-200 bg-slate-50 px-5 py-4 space-y-3">
-            {hasVisibleRates ? (
-              <div className="space-y-1 text-xs">
-                <div className="flex justify-between text-slate-600">
-                  <span>Subtotal (Excl. GST)</span>
-                  <span className="font-semibold">{formatINR(subtotalEstimate)}</span>
-                </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>Estimated GST</span>
-                  <span className="font-semibold">{formatINR(gstEstimate)}</span>
-                </div>
-                <div className="flex justify-between border-t border-slate-200 pt-1.5 text-sm font-extrabold text-slate-900">
-                  <span>Estimated Total (Incl. GST)</span>
-                  <span>{formatINR(totalEstimate)}</span>
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between text-sm font-extrabold text-slate-900">
-                <span>Estimated Total</span>
-                <span>On confirmation</span>
-              </div>
-            )}
+            <div className="rounded-xl border border-teal-200/80 bg-teal-50/70 px-3 py-2 text-xs font-semibold text-teal-900">
+              The distributor will confirm pricing and billing with you.
+            </div>
 
             <p className="text-[11px] text-slate-500">
               Final bill rates &amp; GST are confirmed by Indrayani Distributor before dispatch.

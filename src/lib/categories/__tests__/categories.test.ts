@@ -227,14 +227,39 @@ describe('Stage 1: 18 Official Categories & Classifier', () => {
             };
           }
           if (table === 'products') {
+            const sampleProduct = {
+              id: 'p-1',
+              name: 'Mystery Item',
+              company: 'Cipla',
+              category: 'Uncategorised',
+              pack: null,
+              hsn: null,
+              stock_status: 'in_stock',
+            };
             return {
-              select: () => ({
-                eq: () => ({
-                  not: () => ({
-                    limit: async () => ({ data: [{ company: 'Cipla' }], error: null }),
-                  }),
-                }),
-              }),
+              select: (cols: string) => {
+                if (cols === 'company') {
+                  return {
+                    eq: () => ({
+                      not: () => ({
+                        limit: async () => ({ data: [{ company: 'Cipla' }], error: null }),
+                      }),
+                    }),
+                  };
+                }
+                if (cols.includes('image_url')) {
+                  return { in: async () => ({ data: [], error: null }) };
+                }
+                const chain = {
+                  eq: () => chain,
+                  neq: () => chain,
+                  ilike: () => chain,
+                  or: () => chain,
+                  order: () => chain,
+                  range: async () => ({ data: [sampleProduct], count: 1, error: null }),
+                };
+                return chain;
+              },
             };
           }
           return {};
@@ -285,7 +310,7 @@ describe('Stage 1: 18 Official Categories & Classifier', () => {
     expect(blockedFilterRes.products).toEqual([]);
     expect(blockedFilterRes.totalCount).toBe(0);
 
-    const searchRes = await searchProductsPublic({ query: 'mystery', isVerifiedBuyer: true });
+    const searchRes = await searchProductsPublic({ query: 'mystery' });
     expect(searchRes.products[0].category).toBeNull();
     expect(JSON.stringify(searchRes)).not.toContain(UNCATEGORISED_CATEGORY);
 
@@ -296,7 +321,7 @@ describe('Stage 1: 18 Official Categories & Classifier', () => {
     expect(tiles[1]).toMatchObject({ name: 'Tablet', inStockCount: 120 });
   });
 
-  it('resolves category slugs, defaults pageSize to 40, hides out-of-stock when requested, and blocks rate sorting when unverified', async () => {
+  it('resolves category slugs, defaults pageSize to 40, hides out-of-stock when requested, and never exposes rates', async () => {
     delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -305,16 +330,14 @@ describe('Stage 1: 18 Official Categories & Classifier', () => {
     const syrupRes = await searchProductsPublic({
       category: 'syrup',
       hideOutOfStock: true,
-      sort: 'rate_desc',
-      isVerifiedBuyer: false,
+      sort: 'name_asc',
     });
 
     expect(syrupRes.pageSize).toBe(40);
-    expect(syrupRes.showRates).toBe(false);
-    expect(syrupRes.products.every((p) => p.rate === null)).toBe(true);
+    expect(syrupRes.showMrp).toBe(false);
+    expect(syrupRes.products.every((p) => !('rate' in p) && !('gst_percent' in p))).toBe(true);
     expect(syrupRes.products.every((p) => p.stock_status !== 'out_of_stock')).toBe(true);
 
-    // Names must be A-Z sorted when unverified buyer requests rate_desc
     const names = syrupRes.products.map((p) => p.name);
     const sortedNames = [...names].sort((a, b) => a.localeCompare(b));
     expect(names).toEqual(sortedNames);

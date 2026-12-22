@@ -52,26 +52,9 @@ export function buildBuyerOrderWhatsAppText(params: {
   orderId: string;
   shopName?: string;
   itemCount: number;
-  totalEstimate?: number | null;
 }): string {
   const shop = params.shopName?.trim() || 'Indrayani Distributor';
-  const parts = [
-    `Hello ${shop},`,
-    `I have placed Order *${params.orderId}* (${params.itemCount} item${params.itemCount === 1 ? '' : 's'})`,
-  ];
-  if (params.totalEstimate !== null && params.totalEstimate !== undefined) {
-    const rounded = Math.round(Number(params.totalEstimate || 0) * 100) / 100;
-    const totalFormatted = Number.isInteger(rounded)
-      ? rounded.toLocaleString('en-IN')
-      : rounded.toLocaleString('en-IN', {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        });
-    parts[1] += `, Est. Total: Rs ${totalFormatted}`;
-  }
-  parts[1] += '.';
-  parts.push('Please share confirmation & dispatch details.');
-  return parts.join(' ');
+  return `Hello ${shop}, I have placed Order *${params.orderId}* (${params.itemCount} item${params.itemCount === 1 ? '' : 's'}). Please confirm availability & billing details.`;
 }
 
 export function formatAreaCity(area?: string | null, city?: string | null): string {

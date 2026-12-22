@@ -10,8 +10,6 @@ export interface B2BCartItem {
   company: string | null;
   pack: string | null;
   mrp: number | null;
-  rate: number | null;
-  gstPercent: number;
   stockStatus: StockStatus;
   qty: number;
 }
@@ -30,8 +28,6 @@ interface B2BCartState {
     updates: {
       id: string;
       mrp: number | null;
-      rate: number | null;
-      gst_percent: number;
       stock_status: StockStatus;
     }[]
   ) => void;
@@ -39,41 +35,19 @@ interface B2BCartState {
   clearCart: () => void;
 }
 
-export interface B2BCartTotals {
+export interface B2BCartSummary {
   totalQty: number;
-  hasVisibleRates: boolean;
-  subtotalEstimate: number;
-  gstEstimate: number;
-  totalEstimate: number;
+  itemCount: number;
 }
 
-export function computeCartTotals(items: B2BCartItem[]): B2BCartTotals {
+export function computeCartTotals(items: B2BCartItem[]): B2BCartSummary {
   let totalQty = 0;
-  let hasVisibleRates = false;
-  let subtotal = 0;
-  let gst = 0;
-
   for (const item of items) {
     totalQty += item.qty;
-    if (item.rate !== null) {
-      hasVisibleRates = true;
-      const lineSub = item.rate * item.qty;
-      const lineGst = lineSub * (Math.max(0, item.gstPercent || 0) / 100);
-      subtotal += lineSub;
-      gst += lineGst;
-    }
   }
-
-  const subtotalEstimate = Math.round(subtotal * 100) / 100;
-  const gstEstimate = Math.round(gst * 100) / 100;
-  const totalEstimate = Math.round((subtotalEstimate + gstEstimate) * 100) / 100;
-
   return {
     totalQty,
-    hasVisibleRates,
-    subtotalEstimate,
-    gstEstimate,
-    totalEstimate,
+    itemCount: items.length,
   };
 }
 
@@ -95,7 +69,6 @@ export const useB2BCart = create<B2BCartState>()(
             const next = [...state.items];
             next[idx] = {
               ...next[idx],
-              rate: product.rate,
               mrp: product.mrp,
               stockStatus: product.stock_status,
               qty: Math.min(10000, next[idx].qty + safeQty),
@@ -111,8 +84,6 @@ export const useB2BCart = create<B2BCartState>()(
                 company: product.company,
                 pack: product.pack,
                 mrp: product.mrp,
-                rate: product.rate,
-                gstPercent: product.gst_percent,
                 stockStatus: product.stock_status,
                 qty: safeQty,
               },
@@ -141,8 +112,6 @@ export const useB2BCart = create<B2BCartState>()(
               return {
                 ...i,
                 mrp: u.mrp,
-                rate: u.rate,
-                gstPercent: u.gst_percent,
                 stockStatus: u.stock_status,
               };
             }),

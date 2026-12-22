@@ -82,7 +82,7 @@ export function CatalogClient({
 }) {
   const safeInitialCategory =
     initialCategory &&
-    initialCategory.trim().toLowerCase() !== UNCATEGORISED_CATEGORY.toLowerCase()
+      initialCategory.trim().toLowerCase() !== UNCATEGORISED_CATEGORY.toLowerCase()
       ? initialCategory
       : "";
 
@@ -113,8 +113,7 @@ export function CatalogClient({
   const [companies, setCompanies] = useState<string[]>([]);
   const [products, setProducts] = useState<PublicProduct[]>([]);
   const [totalCount, setTotalCount] = useState(0);
-  const [showRates, setShowRates] = useState(false);
-  const [ratesRequireVerification, setRatesRequireVerification] = useState(true);
+  const [showMrp, setShowMrp] = useState(false);
   const [loading, setLoading] = useState(shouldLoadProducts);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -136,10 +135,10 @@ export function CatalogClient({
       withStock.length > 0
         ? withStock
         : categoryTiles.filter(
-            (t) =>
-              t.name !== safeInitialCategory &&
-              t.name.toLowerCase() !== UNCATEGORISED_CATEGORY.toLowerCase()
-          );
+          (t) =>
+            t.name !== safeInitialCategory &&
+            t.name.toLowerCase() !== UNCATEGORISED_CATEGORY.toLowerCase()
+        );
     return pool.slice(0, 6);
   }, [categoryTiles, safeInitialCategory]);
 
@@ -150,7 +149,7 @@ export function CatalogClient({
       .then((data) => {
         setBuyer(data.authenticated ? data.buyer : null);
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setSessionLoaded(true));
 
     if (shouldLoadProducts) {
@@ -162,7 +161,7 @@ export function CatalogClient({
         .then((data) => {
           if (Array.isArray(data.companies)) setCompanies(data.companies);
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [safeInitialCategory, shouldLoadProducts]);
 
@@ -211,8 +210,7 @@ export function CatalogClient({
       }
       setProducts(data.products || []);
       setTotalCount(data.totalCount || 0);
-      setShowRates(Boolean(data.showRates));
-      setRatesRequireVerification(Boolean(data.ratesRequireVerification));
+      setShowMrp(Boolean(data.showMrp));
     } catch {
       setErrorMsg("Unable to connect to server. Please check your connection.");
     } finally {
@@ -287,9 +285,8 @@ export function CatalogClient({
         <div className="flex items-center gap-2">
           <Info className="h-4 w-4 text-teal-600 shrink-0" />
           <span>
-            {ratesRequireVerification
-              ? "Browse and add items freely. Trade rates unlock once you sign in or verify your shop on the cart page."
-              : "Browse and add items freely. Verify your shop on the cart page when placing your order."}
+            Browse products and add items freely. Verify your shop on the cart page when placing
+            your order — the distributor will confirm pricing and billing with you.
           </span>
         </div>
         <Button
@@ -516,8 +513,6 @@ export function CatalogClient({
               {!isCategoryMode && <option value="relevance">Sort: Relevance</option>}
               <option value="name_asc">Name (A–Z)</option>
               <option value="name_desc">Name (Z–A)</option>
-              {showRates && <option value="rate_asc">Rate: Low to High</option>}
-              {showRates && <option value="rate_desc">Rate: High to Low</option>}
             </select>
           </div>
 
@@ -672,7 +667,7 @@ export function CatalogClient({
             const inCart = cartItems.find((i) => i.productId === p.id);
             const safeRowCategory =
               p.category &&
-              p.category.toLowerCase() !== UNCATEGORISED_CATEGORY.toLowerCase()
+                p.category.toLowerCase() !== UNCATEGORISED_CATEGORY.toLowerCase()
                 ? p.category
                 : null;
 
@@ -689,7 +684,6 @@ export function CatalogClient({
                       aria-label={`View ${p.name}`}
                     >
                       {p.image_thumb_url || p.image_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={p.image_thumb_url || p.image_url || ""}
                           alt={p.name}
@@ -735,36 +729,16 @@ export function CatalogClient({
                     </p>
                   )}
 
-                  <div className="flex items-baseline justify-between pt-1 border-t border-slate-100">
-                    <div>
-                      {showRates && p.rate !== null ? (
-                        p.mrp && p.rate > p.mrp ? (
-                          <div className="space-y-0.5">
-                            <span className="text-xs font-semibold text-amber-700">
-                              Verify rate with distributor
-                            </span>
-                            <p className="text-[11px] text-slate-400">MRP {formatINR(p.mrp)}</p>
-                          </div>
-                        ) : (
-                          <div className="flex items-baseline gap-2">
-                            <span className="text-base font-extrabold text-teal-700">
-                              {formatINR(p.rate)}
-                            </span>
-                            {p.mrp && p.mrp > p.rate && (
-                              <span className="text-xs text-slate-400 line-through">
-                                MRP {formatINR(p.mrp)}
-                              </span>
-                            )}
-                          </div>
-                        )
-                      ) : (
-                        <span className="text-xs font-semibold text-teal-700">
-                          {ratesRequireVerification ? "Sign in to view rate" : "Rate on confirmation"}
-                          {p.mrp ? ` (MRP ${formatINR(p.mrp)})` : ""}
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[11px] text-slate-400">GST {p.gst_percent}%</span>
+                  <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-xs">
+                    {showMrp && p.mrp !== null ? (
+                      <span className="font-semibold text-slate-700">
+                        MRP {formatINR(p.mrp)}
+                      </span>
+                    ) : (
+                      <span className="font-medium text-teal-700">
+                        Pricing confirmed by distributor
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -806,10 +780,7 @@ export function CatalogClient({
                   <Button
                     type="button"
                     size="sm"
-                    disabled={
-                      p.stock_status === "out_of_stock" ||
-                      Boolean(p.mrp && p.rate !== null && p.rate > p.mrp)
-                    }
+                    disabled={p.stock_status === "out_of_stock"}
                     onClick={() => handleAdd(p)}
                     className="flex-1 min-h-[44px] bg-teal-600 hover:bg-teal-700 text-xs font-bold"
                   >

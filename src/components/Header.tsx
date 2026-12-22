@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { computeCartTotals, useB2BCart } from "@/lib/cart/store";
-import { cn, formatINR } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { GlobalProductSearch } from "@/components/buyer/GlobalProductSearch";
 import {
@@ -73,9 +73,7 @@ export function Header() {
 
   if (pathname?.startsWith("/admin")) return null;
 
-  const { totalQty, hasVisibleRates, totalEstimate } = hasHydrated
-    ? computeCartTotals(items)
-    : { totalQty: 0, hasVisibleRates: false, totalEstimate: 0 };
+  const { totalQty } = hasHydrated ? computeCartTotals(items) : { totalQty: 0 };
 
   const handleLogout = async () => {
     await fetch("/api/buyers/logout", { method: "POST" });
@@ -223,8 +221,8 @@ export function Header() {
               <DialogTitle>Buyer Account Sign In</DialogTitle>
             </div>
             <DialogDescription>
-              Find your registered medical shop, hospital, or clinic to unlock trade rates and
-              track orders (session stays active for 12 hours).
+              Sign in as a registered medical shop, hospital, or clinic to place orders and track
+              status (session stays active for 12 hours).
             </DialogDescription>
           </DialogHeader>
 
@@ -323,9 +321,7 @@ export function Header() {
                 {totalQty}
               </span>
             </div>
-            <span className="truncate max-w-full">
-              {totalQty > 0 && hasVisibleRates ? formatINR(totalEstimate) : "Cart"}
-            </span>
+            <span className="truncate max-w-full">Cart</span>
           </Link>
         </div>
       </nav>

@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { OrderTimeline } from "@/components/OrderTimeline";
 import { BuyerVerifyFlow, type VerifiedBuyerInfo } from "@/components/buyer/BuyerVerifyFlow";
-import { formatDateTime, formatINR } from "@/lib/utils";
+import { formatDateTime } from "@/lib/utils";
 import type { SafeOrderView } from "@/lib/orders/create-order";
 
 const STATUS_LABELS: Record<string, string> = {
@@ -151,10 +151,8 @@ export default function MyOrdersPage() {
                   </div>
                   <div className="flex items-center gap-4 text-xs text-slate-500">
                     <span>{formatDateTime(order.created_at)}</span>
-                    <span className="text-sm font-extrabold text-slate-900">
-                      {order.total_estimate !== null
-                        ? formatINR(order.total_estimate)
-                        : "On confirmation"}
+                    <span className="text-xs font-semibold text-teal-800">
+                      {order.items.length} item{order.items.length === 1 ? "" : "s"}
                     </span>
                   </div>
                 </div>
@@ -166,11 +164,10 @@ export default function MyOrdersPage() {
                   {order.items.map((it) => (
                     <div key={it.id} className="flex justify-between gap-2">
                       <span className="font-medium text-slate-800">
-                        {it.product_name_snapshot} × {it.qty}
+                        {it.product_name_snapshot}
+                        {it.pack_snapshot ? ` (${it.pack_snapshot})` : ""}
                       </span>
-                      <span className="font-semibold text-slate-700">
-                        {it.rate_snapshot !== null ? formatINR(it.rate_snapshot * it.qty) : "—"}
-                      </span>
+                      <span className="font-semibold text-slate-700">Qty: {it.qty}</span>
                     </div>
                   ))}
                   {order.notes && (
@@ -178,14 +175,9 @@ export default function MyOrdersPage() {
                       <strong>Notes:</strong> {order.notes}
                     </p>
                   )}
-                  {order.total_estimate !== null && order.gst_estimate !== null && (
-                    <div className="pt-1.5 border-t border-slate-200 flex flex-wrap justify-end gap-4 text-[11px] text-slate-500">
-                      {order.subtotal_estimate !== null && (
-                        <span>Subtotal: {formatINR(order.subtotal_estimate)}</span>
-                      )}
-                      <span>GST: {formatINR(order.gst_estimate)}</span>
-                    </div>
-                  )}
+                  <p className="pt-1.5 border-t border-slate-200 text-[11px] font-semibold text-teal-800">
+                    The distributor will confirm pricing and billing with you.
+                  </p>
                 </div>
               </CardContent>
             </Card>

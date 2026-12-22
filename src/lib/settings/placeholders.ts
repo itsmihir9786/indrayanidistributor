@@ -1,5 +1,8 @@
 export interface PublicAppSettings {
-  showRates: boolean;
+  showMrp: boolean;
+  showOutOfStock: boolean;
+  storeOpen: boolean;
+  announcementText: string | null;
   requirePhoneVerification: boolean;
   shopName: string;
   shopPhone: string | null;
@@ -7,8 +10,10 @@ export interface PublicAppSettings {
   shopAddress: string | null;
   shopGstin: string | null;
   shopDlno: string | null;
+  shopTimings: string | null;
   dispatchCutoff: string | null;
   deliveryAreas: string | null;
+  minOrderMessage: string | null;
   returnPolicyText: string | null;
 }
 

@@ -4,7 +4,6 @@ import Link from "next/link";
 import { FileUp, Minus, Plus, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { Product } from "@/types";
-import { formatINR } from "@/lib/utils";
 import { useStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { ProductVisual } from "@/components/ProductVisual";
@@ -60,21 +59,9 @@ export function ProductCard({
           {product.shortDescription}
         </p>
 
-        {/* Price Row */}
-        <div className="mt-2.5 flex items-baseline gap-2 flex-wrap">
-          <span className="text-base font-extrabold text-slate-900">
-            {formatINR(product.price)}
-          </span>
-          {product.mrp > product.price && (
-            <>
-              <span className="text-xs text-slate-400 line-through">
-                {formatINR(product.mrp)}
-              </span>
-              <span className="text-xs font-semibold text-emerald-600">
-                {product.discountPercent}% off
-              </span>
-            </>
-          )}
+        {/* Pricing confirmed with distributor */}
+        <div className="mt-2.5 text-xs font-medium text-teal-700">
+          Pricing confirmed by distributor
         </div>
 
         {/* Stock Hint */}

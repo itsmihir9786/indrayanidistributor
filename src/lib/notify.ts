@@ -73,11 +73,11 @@ export async function getNotificationChannelStatus(targets?: {
     ? await resolveAdminTargets()
     : targets
       ? {
-          adminWhatsapp:
-            stripOuterQuotes(targets.dbWhatsapp) ||
-            stripOuterQuotes(process.env.ADMIN_WHATSAPP_NUMBER) ||
-            DEFAULT_OWNER_WHATSAPP,
-        }
+        adminWhatsapp:
+          stripOuterQuotes(targets.dbWhatsapp) ||
+          stripOuterQuotes(process.env.ADMIN_WHATSAPP_NUMBER) ||
+          DEFAULT_OWNER_WHATSAPP,
+      }
       : await resolveAdminTargets();
 
   const whatsappConfigured = Boolean(
@@ -277,7 +277,6 @@ export async function notifyOrderCreated(
     const buyerText = buildBuyerOrderWhatsAppText({
       orderId: payload.orderId,
       itemCount: payload.items.length,
-      totalEstimate: payload.totalEstimate,
     });
     const buyerRes = await withRetry(
       () => provider.sendTextMessage!(buyerDigits, buyerText),
@@ -313,9 +312,8 @@ export async function notifyAdminBlockedInquiry(
 
   const targets = await resolveAdminTargets();
   const siteUrl = getSiteUrl();
-  const text = `Blocked buyer inquiry from ${payload.buyerName} (Grade ${payload.grade || '-'}, ${
-    payload.itemCount
-  } item(s), Est. ${formatInrPlain(payload.totalEstimate)}). Check ${siteUrl}/admin/buyers`;
+  const text = `Blocked buyer inquiry from ${payload.buyerName} (Grade ${payload.grade || '-'}, ${payload.itemCount
+    } item(s), Est. ${formatInrPlain(payload.totalEstimate)}). Check ${siteUrl}/admin/buyers`;
 
   await withRetry(async () => {
     if (provider.sendTextMessage) {

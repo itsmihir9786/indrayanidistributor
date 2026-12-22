@@ -120,9 +120,7 @@ export interface PublicProduct {
   category: string | null;
   pack: string | null;
   hsn: string | null;
-  mrp: number | null;
-  rate: number | null; // null when admin disables show_rates
-  gst_percent: number;
+  mrp: number | null; // null unless admin enables show_mrp (default OFF)
   stock_status: StockStatus;
   image_url?: string | null;
   image_thumb_url?: string | null;
@@ -210,9 +208,13 @@ export interface ImportLogRow {
 
 export interface AppSettingsRow {
   id: 'default';
-  show_rates: boolean;
+  show_mrp: boolean;
+  show_out_of_stock: boolean;
+  store_open: boolean;
+  announcement_text: string | null;
   require_phone_verification: boolean;
-  admin_email: string | null;
+  send_buyer_confirmations: boolean;
+  admin_email?: string | null;
   admin_whatsapp: string | null;
   shop_name: string;
   shop_phone: string | null;
@@ -220,8 +222,10 @@ export interface AppSettingsRow {
   shop_address: string | null;
   shop_gstin: string | null;
   shop_dlno: string | null;
+  shop_timings?: string | null;
   dispatch_cutoff?: string | null;
   delivery_areas?: string | null;
+  min_order_message?: string | null;
   return_policy_text?: string | null;
   updated_at: string;
 }

@@ -41,7 +41,6 @@ export async function GET(
       orderId: order.id,
       shopName: publicSettings.shopName,
       itemCount: order.items.length,
-      totalEstimate: order.total_estimate,
     });
 
     return NextResponse.json({

@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { OrderTimeline } from "@/components/OrderTimeline";
 import { sanitizeClientErrorMessage } from "@/lib/security/safe-error";
-import { formatDateTime, formatINR } from "@/lib/utils";
+import { formatDateTime } from "@/lib/utils";
 import type { SafeOrderView } from "@/lib/orders/create-order";
 
 export default function OrderSuccessPage() {
@@ -118,14 +118,10 @@ export default function OrderSuccessPage() {
                 <div>
                   <p className="font-semibold text-slate-900">{it.product_name_snapshot}</p>
                   <p className="text-xs text-slate-500">
-                    Qty: {it.qty}
-                    {it.pack_snapshot ? ` · Pack: ${it.pack_snapshot}` : ""} · GST{" "}
-                    {it.gst_percent_snapshot}%
+                    {it.pack_snapshot ? `Pack: ${it.pack_snapshot}` : "Standard Pack"}
                   </p>
                 </div>
-                <div className="font-bold text-slate-900">
-                  {it.rate_snapshot !== null ? formatINR(it.rate_snapshot * it.qty) : "—"}
-                </div>
+                <div className="font-bold text-slate-900">Qty: {it.qty}</div>
               </div>
             ))}
           </div>
@@ -136,31 +132,9 @@ export default function OrderSuccessPage() {
             </div>
           )}
 
-          {order.total_estimate !== null ? (
-            <div className="border-t pt-3 space-y-1.5 text-sm">
-              {order.subtotal_estimate !== null && (
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>Subtotal (Excl. GST)</span>
-                  <span className="font-semibold">{formatINR(order.subtotal_estimate)}</span>
-                </div>
-              )}
-              {order.gst_estimate !== null && (
-                <div className="flex items-center justify-between text-slate-600">
-                  <span>Estimated GST</span>
-                  <span className="font-semibold">{formatINR(order.gst_estimate)}</span>
-                </div>
-              )}
-              <div className="flex items-center justify-between border-t pt-2 font-extrabold text-slate-900 text-base">
-                <span>Estimated Total (Incl. GST)</span>
-                <span>{formatINR(order.total_estimate)}</span>
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between border-t pt-3 font-extrabold text-slate-900">
-              <span>Estimated Total</span>
-              <span>On confirmation</span>
-            </div>
-          )}
+          <div className="rounded-xl border border-teal-200/80 bg-teal-50/70 px-3.5 py-2.5 text-xs font-semibold text-teal-900">
+            The distributor will confirm pricing and billing with you.
+          </div>
         </CardContent>
       </Card>
 

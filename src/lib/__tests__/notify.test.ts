@@ -59,11 +59,11 @@ describe('WhatsApp-only notification system & retry helpers', () => {
       orderId: 'IND-0042',
       shopName: 'Indrayani Distributor',
       itemCount: 3,
-      totalEstimate: 2500,
     });
     expect(buyerText).toContain('IND-0042');
     expect(buyerText).toContain('3 items');
     expect(buyerText.toLowerCase()).not.toContain('grade');
+    expect(buyerText).not.toMatch(/Rs\.?\s*\d+|₹/i);
 
     const ownerText = buildDemoOrderWhatsAppText({
       orderId: 'IND-0042',

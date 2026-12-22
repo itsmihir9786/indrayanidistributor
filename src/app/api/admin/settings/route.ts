@@ -17,7 +17,7 @@ const optionalPhoneSchema = z
 const settingsPatchSchema = z.object({
   appSettings: z
     .object({
-      show_rates: z.boolean(),
+      show_mrp: z.boolean().default(false),
       require_phone_verification: z.boolean(),
       admin_email: z.string().trim().email('Enter a valid email address').nullable().or(z.literal('')).optional(),
       admin_whatsapp: optionalPhoneSchema,
@@ -116,7 +116,6 @@ export async function PATCH(request: Request) {
       const a = parsed.data.appSettings;
       const basePayload = {
         id: 'default' as const,
-        show_rates: a.show_rates,
         require_phone_verification: a.require_phone_verification,
         admin_email: a.admin_email || null,
         admin_whatsapp: a.admin_whatsapp || null,
@@ -128,6 +127,7 @@ export async function PATCH(request: Request) {
       };
       const extendedPayload = {
         ...basePayload,
+        show_mrp: Boolean(a.show_mrp),
         shop_whatsapp: a.shop_whatsapp || null,
         dispatch_cutoff: a.dispatch_cutoff || null,
         delivery_areas: a.delivery_areas || null,

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Search, X } from "lucide-react";
 import { UNCATEGORISED_CATEGORY } from "@/lib/categories/constants";
 import type { PublicProduct } from "@/lib/supabase/types";
-import { cn, formatINR } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 export function GlobalProductSearch({
@@ -200,8 +200,12 @@ export function GlobalProductSearch({
                         </p>
                       )}
                     </div>
-                    <span className="shrink-0 font-semibold text-teal-700">
-                      {s.rate !== null ? formatINR(s.rate) : "On confirmation"}
+                    <span className="shrink-0 text-[11px] font-semibold text-teal-700">
+                      {s.stock_status === "out_of_stock"
+                        ? "Out of stock"
+                        : s.stock_status === "limited"
+                          ? "Limited stock"
+                          : "In stock"}
                     </span>
                   </button>
                 </li>

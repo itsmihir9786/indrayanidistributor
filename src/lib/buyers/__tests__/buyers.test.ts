@@ -350,22 +350,23 @@ describe('No grade or sensitive PII leak check', () => {
     expect(callbackInserts).toHaveLength(1);
   });
 
-  it('hides product rates until buyer is verified when showRates is enabled', async () => {
+  it('never returns rate or gst_percent to public search and hides MRP when show_mrp is false', async () => {
     vi.doMock('@/lib/env', () => ({
       isSupabaseConfigured: () => true,
       getPublicEnv: () => ({
         NEXT_PUBLIC_SUPABASE_URL: 'https://example.supabase.co',
         NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon',
-        NEXT_PUBLIC_SITE_URL: 'http://localhost:3000',
+        NEXT_PUBLIC_SITE_URL: 'https://www.indrayanidistributors.com',
       }),
       getServerEnv: () => ({
         NEXT_PUBLIC_SUPABASE_URL: 'https://example.supabase.co',
         NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon',
         SUPABASE_SERVICE_ROLE_KEY: 'service',
-        NEXT_PUBLIC_SITE_URL: 'http://localhost:3000',
+        NEXT_PUBLIC_SITE_URL: 'https://www.indrayanidistributors.com',
       }),
     }));
 
+    const selectedColumns: string[] = [];
     vi.doMock('@/lib/supabase/admin', () => ({
       createAdminClient: () => ({
         from: (table: string) => {
@@ -374,47 +375,55 @@ describe('No grade or sensitive PII leak check', () => {
               select: () => ({
                 eq: () => ({
                   maybeSingle: async () => ({
-                    data: { show_rates: true, require_phone_verification: true, shop_name: 'Indrayani Distributor' },
+                    data: { show_mrp: false, show_out_of_stock: true, require_phone_verification: true, shop_name: 'Indrayani Distributor' },
                     error: null,
                   }),
                 }),
               }),
             };
           }
+          if (table === 'products') {
+            return {
+              select: (cols: string) => {
+                selectedColumns.push(cols);
+                if (cols.includes('image_url')) {
+                  return {
+                    in: async () => ({ data: [], error: null }),
+                  };
+                }
+                const row = {
+                  id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+                  name: 'Dolo 650',
+                  company: 'Micro Labs',
+                  category: 'Tablet',
+                  pack: '15S',
+                  hsn: '3004',
+                  stock_status: 'in_stock',
+                };
+                const chain = {
+                  eq: () => chain,
+                  neq: () => chain,
+                  ilike: () => chain,
+                  or: () => chain,
+                  order: () => chain,
+                  range: async () => ({ data: [row], count: 1, error: null }),
+                };
+                return chain;
+              },
+            };
+          }
           return {};
         },
-        rpc: async () => ({
-          data: [
-            {
-              id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-              name: 'Dolo 650',
-              company: 'Micro Labs',
-              category: 'Paracetamol',
-              pack: '15S',
-              hsn: '3004',
-              mrp: 34,
-              rate: 24.5,
-              gst_percent: 12,
-              stock_status: 'in_stock',
-              total_count: 1,
-            },
-          ],
-          error: null,
-        }),
       }),
     }));
 
     const { searchProductsPublic } = await import('@/lib/products/search');
 
-    const anonResult = await searchProductsPublic({ query: 'dolo', isVerifiedBuyer: false });
-    expect(anonResult.showRates).toBe(false);
-    expect(anonResult.ratesRequireVerification).toBe(true);
-    expect(anonResult.products[0].rate).toBeNull();
-    expect(anonResult.products[0].mrp).toBe(34);
-
-    const verifiedResult = await searchProductsPublic({ query: 'dolo', isVerifiedBuyer: true });
-    expect(verifiedResult.showRates).toBe(true);
-    expect(verifiedResult.ratesRequireVerification).toBe(false);
-    expect(verifiedResult.products[0].rate).toBe(24.5);
+    const result = await searchProductsPublic({ query: 'dolo' });
+    expect(result.showMrp).toBe(false);
+    expect(result.products[0].mrp).toBeNull();
+    expect(JSON.stringify(result)).not.toContain('"rate"');
+    expect(JSON.stringify(result)).not.toContain('gst_percent');
+    expect(selectedColumns.every((c) => !/\brate\b|gst_percent/i.test(c))).toBe(true);
   });
 });

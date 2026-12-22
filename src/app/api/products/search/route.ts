@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getBuyerSessionFromCookies } from '@/lib/auth/buyer-session';
 import { searchProductsPublic } from '@/lib/products/search';
 import { checkRateLimit, getClientIp } from '@/lib/security/rate-limit';
 import { logAndSanitizeError } from '@/lib/security/safe-error';
@@ -14,7 +13,7 @@ const searchSchema = z.object({
   stock: z.enum(['', 'in_stock', 'limited', 'out_of_stock']).optional().default(''),
   hideOutOfStock: z.enum(['true', 'false', '1', '0', '']).optional().default(''),
   sort: z
-    .enum(['relevance', 'name_asc', 'name_desc', 'rate_asc', 'rate_desc'])
+    .enum(['relevance', 'name_asc', 'name_desc'])
     .optional()
     .default('relevance'),
   page: z.coerce.number().int().min(1).max(1000).optional().default(1),
@@ -32,13 +31,17 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
+  const rawSort = searchParams.get('sort') || 'relevance';
+  const safeSort =
+    rawSort === 'name_asc' || rawSort === 'name_desc' ? rawSort : 'relevance';
+
   const parsed = searchSchema.safeParse({
     q: searchParams.get('q') || '',
     company: searchParams.get('company') || '',
     category: searchParams.get('category') || '',
     stock: searchParams.get('stock') || '',
     hideOutOfStock: searchParams.get('hideOutOfStock') || '',
-    sort: searchParams.get('sort') || 'relevance',
+    sort: safeSort,
     page: searchParams.get('page') || 1,
     pageSize: searchParams.get('pageSize') || 40,
   });
@@ -48,7 +51,6 @@ export async function GET(request: Request) {
   }
 
   try {
-    const session = await getBuyerSessionFromCookies();
     const result = await searchProductsPublic({
       query: parsed.data.q,
       company: parsed.data.company,
@@ -59,7 +61,6 @@ export async function GET(request: Request) {
       sort: parsed.data.sort,
       page: parsed.data.page,
       pageSize: parsed.data.pageSize,
-      isVerifiedBuyer: Boolean(session),
     });
     return NextResponse.json(result);
   } catch (err) {

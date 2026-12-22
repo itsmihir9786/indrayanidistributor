@@ -191,7 +191,7 @@ export default function AdminSettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           appSettings: {
-            show_rates: appSettings.show_rates,
+            show_mrp: Boolean(appSettings.show_mrp),
             require_phone_verification: appSettings.require_phone_verification,
             admin_whatsapp: appSettings.admin_whatsapp || null,
             shop_name: appSettings.shop_name,
@@ -476,15 +476,15 @@ export default function AdminSettingsPage() {
         <CardContent className="space-y-4">
           <div className="flex items-center justify-between rounded-xl border p-3.5">
             <div>
-              <p className="text-sm font-bold text-slate-900">Show Rates to Verified Buyers</p>
+              <p className="text-sm font-bold text-slate-900">Show MRP to Buyers</p>
               <p className="text-xs text-slate-500">
-                When OFF, product rates and order totals stay hidden (&quot;Rate on
-                confirmation&quot;). Unverified visitors always see MRP only.
+                Default OFF. Buyers never see trade rates, GST, or totals; enable only if you want
+                printed MRP displayed.
               </p>
             </div>
             <Switch
-              checked={appSettings.show_rates}
-              onCheckedChange={(v) => setAppSettings({ ...appSettings, show_rates: v })}
+              checked={Boolean(appSettings.show_mrp)}
+              onCheckedChange={(v) => setAppSettings({ ...appSettings, show_mrp: v })}
             />
           </div>
 

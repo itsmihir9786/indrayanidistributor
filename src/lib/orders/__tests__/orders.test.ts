@@ -211,11 +211,15 @@ describe('Server-side order creation, price recomputation, and no grade leak', (
         total_estimate: 1312.5,
       });
       expect(outcome.order.id).toBe('IND-0001');
-      expect(outcome.order.subtotal_estimate).toBe(1250);
-      expect(outcome.order.gst_estimate).toBe(62.5);
-      expect(outcome.order.total_estimate).toBe(1312.5);
+      expect('subtotal_estimate' in outcome.order).toBe(false);
+      expect('gst_estimate' in outcome.order).toBe(false);
+      expect('total_estimate' in outcome.order).toBe(false);
+      expect('rate_snapshot' in outcome.order.items[0]).toBe(false);
+      expect('gst_percent_snapshot' in outcome.order.items[0]).toBe(false);
       expect(outcome.requiresApproval).toBe(true);
       expect(JSON.stringify(outcome)).not.toContain('"grade"');
+      expect(JSON.stringify(outcome)).not.toContain('rate_snapshot');
+      expect(JSON.stringify(outcome)).not.toContain('total_estimate');
     }
   });
 
