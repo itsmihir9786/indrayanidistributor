@@ -12,7 +12,7 @@ export function getSiteUrl(): string {
     return (vercelUrl.startsWith('http') ? vercelUrl : `https://${vercelUrl}`).replace(/\/$/, '');
   }
 
-  return 'https://www.indrayanidistributors.com';
+  return 'https://indrayanidistributors.com';
 }
 
 export const publicEnvSchema = z.object({
