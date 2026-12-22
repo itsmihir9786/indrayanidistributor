@@ -155,7 +155,6 @@ describe('Stage 3: Shared buyer password & admin sign-in security', () => {
 
     vi.doMock('@/lib/env', () => ({
       isSupabaseConfigured: () => false,
-      isDemoMode: () => false,
       getPublicEnv: () => ({
         NEXT_PUBLIC_SUPABASE_URL: 'https://example.supabase.co',
         NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon',

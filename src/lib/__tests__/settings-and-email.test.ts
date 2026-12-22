@@ -82,9 +82,8 @@ describe('Settings masking, validation, and WhatsApp notification security', () 
     expect(authRes.status).toBe(410);
   });
 
-  it('builds owner wa.me link for +91 9372035310 in live mode without requiring DEMO_MODE', async () => {
-    delete process.env.DEMO_MODE;
-    delete process.env.ADMIN_WHATSAPP_NUMBER;
+  it('builds owner wa.me link from OWNER_WHATSAPP_NUMBER without hardcoding numbers', async () => {
+    process.env.OWNER_WHATSAPP_NUMBER = '919800001234';
 
     vi.doMock('@/lib/supabase/server', () => ({
       getAuthenticatedAdmin: async () => ({ id: 'admin-1', email: 'admin@example.com' }),
@@ -94,7 +93,7 @@ describe('Settings masking, validation, and WhatsApp notification security', () 
         from: () => ({
           select: () => ({
             eq: () => ({
-              maybeSingle: async () => ({ data: { admin_whatsapp: null }, error: null }),
+              maybeSingle: async () => ({ data: {}, error: null }),
             }),
           }),
         }),
@@ -104,7 +103,7 @@ describe('Settings masking, validation, and WhatsApp notification security', () 
     const { GET } = await import('@/app/api/admin/notifications/whatsapp-link/route');
     const res = await GET(new Request('http://localhost/api/admin/notifications/whatsapp-link?test=1'));
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toMatch(/^https:\/\/wa\.me\/919372035310\?text=/);
+    expect(res.headers.get('location')).toMatch(/^https:\/\/wa\.me\/919800001234\?text=/);
   });
 
   it('never exposes WhatsApp tokens or env secrets in any settings API response', async () => {

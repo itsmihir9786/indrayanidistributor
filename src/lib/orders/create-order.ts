@@ -313,14 +313,13 @@ export async function placeOrderForBuyer(
   if (!evalResult.allowed || evalResult.blocked) {
     if (!useLocal) {
       const supabase = createAdminClient();
-      const isDemo = process.env.DEMO_MODE?.trim().toLowerCase() === 'true';
       await supabase.from('notification_logs').insert({
         order_id: null,
-        channel: 'email',
-        recipient: isDemo ? 'demo-admin' : process.env.ADMIN_EMAIL || 'admin',
+        channel: 'whatsapp',
+        recipient: 'owner-whatsapp',
         status: 'skipped',
         attempts: 1,
-        error_message: `Blocked buyer inquiry from ${buyer.name} (Grade ${buyer.grade || '-'}, est ₹${totalEstimate})`,
+        error_message: `Blocked buyer inquiry from ${buyer.name} (Grade ${buyer.grade || '-'})`,
         metadata: {
           type: 'blocked_inquiry',
           buyerId: buyer.id,

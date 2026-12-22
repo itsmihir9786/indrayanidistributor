@@ -137,10 +137,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               fetch(`/api/admin/orders/${encodeURIComponent(orderId)}`)
                 .then((r) => (r.ok ? r.json() : null))
                 .then((detail) => {
-                  const waHref =
-                    detail?.ownerWhatsappUrl ||
-                    detail?.demoWhatsappUrl ||
-                    `/api/admin/notifications/whatsapp-link?orderId=${encodeURIComponent(orderId)}`;
+                  const waHref = detail?.ownerWhatsappUrl || null;
                   showToast(waHref);
                 })
                 .catch(() => {

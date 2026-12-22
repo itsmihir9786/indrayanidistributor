@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getSiteUrl, isDemoMode } from '@/lib/env';
+import { getSiteUrl } from '@/lib/env';
+import { resolveOwnerWhatsAppNumber } from '@/lib/notify';
 import { logAndSanitizeError } from '@/lib/security/safe-error';
 import { getAuthenticatedAdmin } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import {
-  buildDemoOrderWhatsAppText,
+  buildOwnerOrderWhatsAppText,
   buildWhatsAppMeUrl,
   createWhatsAppProviderFromEnv,
-  DEFAULT_OWNER_WHATSAPP,
 } from '@/lib/whatsapp/provider';
 
 const updateOrderSchema = z.object({
@@ -37,7 +37,7 @@ export async function GET(
       .maybeSingle(),
     supabase
       .from('app_settings')
-      .select('shop_name, shop_dlno, shop_gstin, shop_phone, shop_address, admin_whatsapp')
+      .select('shop_name, shop_dlno, shop_gstin, shop_phone, shop_address')
       .eq('id', 'default')
       .maybeSingle(),
   ]);
@@ -45,25 +45,19 @@ export async function GET(
   if (error) return logAndSanitizeError('api/admin/orders/[id]:get', error, 'Unable to load order details.');
   if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
 
-  const demoMode = isDemoMode();
   const whatsappConfigured = Boolean(createWhatsAppProviderFromEnv());
-  const waTarget = demoMode
-    ? process.env.DEMO_ALERT_WHATSAPP?.trim() || DEFAULT_OWNER_WHATSAPP
-    : settings?.admin_whatsapp?.trim() ||
-      process.env.ADMIN_WHATSAPP_NUMBER?.trim() ||
-      DEFAULT_OWNER_WHATSAPP;
+  const waTarget = resolveOwnerWhatsAppNumber();
 
   const siteUrl = getSiteUrl();
   const orderUrl = `${siteUrl}/admin/orders/${encodeURIComponent(order.id)}`;
   const buyer = order.buyers as { name?: string; area?: string | null; city?: string | null } | null;
   const items = (order.order_items as unknown[] | null) || [];
-  const text = buildDemoOrderWhatsAppText({
+  const text = buildOwnerOrderWhatsAppText({
     orderId: String(order.id),
     buyerName: buyer?.name || 'Buyer',
     area: buyer?.area || null,
     city: buyer?.city || null,
     itemCount: items.length,
-    totalEstimate: Number(order.total_estimate || 0),
     orderUrl,
   });
   const ownerWhatsappUrl = buildWhatsAppMeUrl(waTarget, text);
@@ -71,10 +65,8 @@ export async function GET(
   return NextResponse.json({
     order,
     shopSettings: settings || null,
-    demoMode,
     whatsappConfigured,
     ownerWhatsappUrl,
-    demoWhatsappUrl: ownerWhatsappUrl,
   });
 }
 

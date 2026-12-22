@@ -16,22 +16,17 @@ const serverEnvSchema = publicEnvSchema.extend({
     .string()
     .min(16, 'BUYER_SESSION_SECRET must be at least 16 characters')
     .optional(),
-  SMTP_HOST: z.string().optional(),
-  SMTP_PORT: z.coerce.number().int().positive().optional().default(465),
-  SMTP_USER: z.string().optional(),
-  SMTP_PASS: z.string().optional(),
-  ADMIN_EMAIL: z.string().email().optional(),
-  WHATSAPP_PROVIDER: z.enum(['meta', 'twilio']).optional().default('meta'),
+  ADMIN_SESSION_SECRET: z
+    .string()
+    .min(16, 'ADMIN_SESSION_SECRET must be at least 16 characters')
+    .optional(),
+  BUYER_SHARED_PASSWORD: z.string().optional(),
+  ADMIN_LOGIN_PASSWORD: z.string().optional(),
+  OWNER_WHATSAPP_NUMBER: z.string().optional(),
   WHATSAPP_TOKEN: z.string().optional(),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
-  ADMIN_WHATSAPP_NUMBER: z.string().optional(),
-  WHATSAPP_TEMPLATE_NAME: z.string().optional().default('indrayani_new_order_alert'),
-  TWILIO_ACCOUNT_SID: z.string().optional(),
-  TWILIO_AUTH_TOKEN: z.string().optional(),
-  TWILIO_WHATSAPP_FROM: z.string().optional(),
-  DEMO_MODE: z.string().optional(),
-  DEMO_ALERT_EMAIL: z.string().email().optional().or(z.literal('')),
-  DEMO_ALERT_WHATSAPP: z.string().optional(),
+  WHATSAPP_TEMPLATE_OWNER: z.string().optional().default('order_received_owner'),
+  WHATSAPP_TEMPLATE_BUYER: z.string().optional().default('order_placed_buyer'),
 });
 
 export type PublicEnv = z.infer<typeof publicEnvSchema>;
@@ -84,9 +79,4 @@ export function isSupabaseConfigured(): boolean {
       resolvePublicKey() &&
       resolveServiceKey()
   );
-}
-
-export function isDemoMode(): boolean {
-  if (typeof window !== 'undefined') return false;
-  return process.env.DEMO_MODE?.trim().toLowerCase() === 'true';
 }

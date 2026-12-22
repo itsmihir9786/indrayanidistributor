@@ -28,7 +28,6 @@ describe('Stage 2: Buyer & public rate/total isolation', () => {
         SUPABASE_SERVICE_ROLE_KEY: 'service',
         NEXT_PUBLIC_SITE_URL: 'https://www.indrayanidistributors.com',
       }),
-      isDemoMode: () => false,
     }));
 
     vi.doMock('@/lib/supabase/admin', () => ({
@@ -148,7 +147,6 @@ describe('Stage 2: Buyer & public rate/total isolation', () => {
         SUPABASE_SERVICE_ROLE_KEY: 'service',
         NEXT_PUBLIC_SITE_URL: 'https://www.indrayanidistributors.com',
       }),
-      isDemoMode: () => false,
     }));
 
     vi.doMock('@/lib/supabase/admin', () => ({

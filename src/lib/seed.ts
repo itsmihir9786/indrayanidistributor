@@ -5,7 +5,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   shopName: "Indrayani Distributor",
   tagline: "Your Trusted Neighbourhood Pharmacy & Wellness Store",
   phone: "+91 98220 00000",
-  whatsappNumber: "919372035310",
+  whatsappNumber: "",
   email: "care@indrayanidistributor.in",
   address: "Shop No. 4, Indrayani Arcade, Near Bus Stand, Alandi Road, Pune - 412105",
   timings: "Mon – Sun: 8:00 AM – 10:30 PM",

@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { normalizePhones, sanitizeImportedText } from '@/lib/clean';
-import { isDemoMode, isSupabaseConfigured } from '@/lib/env';
+import { isSupabaseConfigured } from '@/lib/env';
 import { getLocalStore } from '@/lib/local-store';
 import { notifyAdminCallbackRequest } from '@/lib/notify';
 import { checkRateLimit, getClientIp } from '@/lib/security/rate-limit';
@@ -140,8 +140,8 @@ export async function POST(request: Request) {
     if (insertErr) {
       await supabase.from('notification_logs').insert({
         order_id: null,
-        channel: 'email',
-        recipient: isDemoMode() ? 'demo-admin' : process.env.ADMIN_EMAIL || 'admin',
+        channel: 'whatsapp',
+        recipient: 'owner-whatsapp',
         status: 'skipped',
         attempts: 1,
         error_message: `Callback request ${referenceCode} for ${buyer.name} (${phoneRes.primary})`,

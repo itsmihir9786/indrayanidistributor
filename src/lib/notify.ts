@@ -1,4 +1,4 @@
-import { getSiteUrl, isDemoMode } from '@/lib/env';
+import { getSiteUrl, isSupabaseConfigured } from '@/lib/env';
 import type { NotificationHookPayload } from '@/lib/orders/create-order';
 import { createErrorRef } from '@/lib/security/safe-error';
 import { maskPhoneNumber } from '@/lib/settings/validation';
@@ -6,30 +6,25 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import type { BuyerGrade } from '@/lib/supabase/types';
 import {
   buildBuyerOrderWhatsAppText,
-  buildDemoOrderWhatsAppText,
+  buildOwnerOrderWhatsAppText,
   createWhatsAppProviderFromEnv,
-  DEFAULT_OWNER_WHATSAPP,
+  DEFAULT_BUYER_TEMPLATE_NAME,
+  DEFAULT_OWNER_TEMPLATE_NAME,
   formatAreaCity,
   normalizeWhatsAppDigits,
   type WhatsAppProvider,
+  type WhatsAppSendResult,
 } from '@/lib/whatsapp/provider';
 
-function formatInrPlain(amount: number): string {
-  return `₹${amount.toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
 export async function withRetry<T>(
-  fn: () => Promise<T>,
+  fn: (attempt: number) => Promise<T>,
   maxAttempts = 3,
   baseDelayMs = 400
 ): Promise<{ result?: T; attempts: number; error?: Error }> {
   let lastError: Error | undefined;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      const result = await fn();
+      const result = await fn(attempt);
       return { result, attempts: attempt };
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err));
@@ -45,6 +40,7 @@ export async function withRetry<T>(
 export interface NotifyDependencies {
   whatsappProvider?: WhatsAppProvider | null;
   retryDelayMs?: number;
+  sendBuyerConfirmationOverride?: boolean;
 }
 
 function stripOuterQuotes(value: string | undefined | null): string {
@@ -59,100 +55,72 @@ function stripOuterQuotes(value: string | undefined | null): string {
   return trimmed;
 }
 
-export async function getNotificationChannelStatus(targets?: {
-  dbEmail?: string | null;
-  dbWhatsapp?: string | null;
-}): Promise<{
-  emailConfigured: boolean;
-  whatsappConfigured: boolean;
-  maskedAdminEmail: string | null;
-  maskedAdminWhatsapp: string | null;
-}> {
-  const demo = isDemoMode();
-  const resolved = demo
-    ? await resolveAdminTargets()
-    : targets
-      ? {
-        adminWhatsapp:
-          stripOuterQuotes(targets.dbWhatsapp) ||
-          stripOuterQuotes(process.env.ADMIN_WHATSAPP_NUMBER) ||
-          DEFAULT_OWNER_WHATSAPP,
-      }
-      : await resolveAdminTargets();
+export function sanitizeNotificationError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || 'Delivery failed');
+  return raw
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+    .replace(/\b\d{10,14}\b/g, '[PHONE]')
+    .slice(0, 240);
+}
 
-  const whatsappConfigured = Boolean(
-    createWhatsAppProviderFromEnv() && resolved.adminWhatsapp
+export function resolveOwnerWhatsAppNumber(): string | null {
+  const raw = stripOuterQuotes(process.env.OWNER_WHATSAPP_NUMBER);
+  if (!raw) return null;
+  const digits = normalizeWhatsAppDigits(raw);
+  return digits.length >= 10 ? digits : null;
+}
+
+export function getOwnerTemplateName(): string {
+  return (
+    stripOuterQuotes(process.env.WHATSAPP_TEMPLATE_OWNER) || DEFAULT_OWNER_TEMPLATE_NAME
   );
-
-  return {
-    emailConfigured: false,
-    whatsappConfigured,
-    maskedAdminEmail: null,
-    maskedAdminWhatsapp: maskPhoneNumber(resolved.adminWhatsapp),
-  };
 }
 
-export function getDemoNotificationSummary(): {
-  demoMode: boolean;
-  maskedDemoEmail: string | null;
-  maskedDemoWhatsapp: string | null;
-  whatsappProviderConfigured: boolean;
-  hasDemoWhatsappNumber: boolean;
-} {
-  const demoMode = isDemoMode();
-  const demoWhatsapp =
-    stripOuterQuotes(process.env.DEMO_ALERT_WHATSAPP) || DEFAULT_OWNER_WHATSAPP;
-  const whatsappProviderConfigured = Boolean(createWhatsAppProviderFromEnv());
-
-  return {
-    demoMode,
-    maskedDemoEmail: null,
-    maskedDemoWhatsapp: demoMode ? maskPhoneNumber(demoWhatsapp) : null,
-    whatsappProviderConfigured,
-    hasDemoWhatsappNumber: Boolean(demoWhatsapp),
-  };
+export function getBuyerTemplateName(): string {
+  return (
+    stripOuterQuotes(process.env.WHATSAPP_TEMPLATE_BUYER) || DEFAULT_BUYER_TEMPLATE_NAME
+  );
 }
 
-async function resolveAdminTargets(): Promise<{
-  adminWhatsapp: string;
-}> {
-  if (isDemoMode()) {
-    return {
-      adminWhatsapp:
-        stripOuterQuotes(process.env.DEMO_ALERT_WHATSAPP) || DEFAULT_OWNER_WHATSAPP,
-    };
-  }
-
-  let dbWa: string | null = null;
+export async function getSendBuyerConfirmationsSetting(): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
   try {
     const supabase = createAdminClient();
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('app_settings')
-      .select('admin_whatsapp')
+      .select('send_buyer_confirmations')
       .eq('id', 'default')
       .maybeSingle();
-    dbWa = data?.admin_whatsapp || null;
+    if (error || !data) return false;
+    return Boolean((data as { send_buyer_confirmations?: boolean }).send_buyer_confirmations);
   } catch {
-    // Fallback to env vars / default owner WhatsApp
+    return false;
   }
+}
+
+export async function getNotificationChannelStatus(): Promise<{
+  whatsappConfigured: boolean;
+  maskedOwnerWhatsapp: string | null;
+}> {
+  const ownerWa = resolveOwnerWhatsAppNumber();
+  const whatsappConfigured = Boolean(createWhatsAppProviderFromEnv() && ownerWa);
 
   return {
-    adminWhatsapp:
-      stripOuterQuotes(dbWa) ||
-      stripOuterQuotes(process.env.ADMIN_WHATSAPP_NUMBER) ||
-      DEFAULT_OWNER_WHATSAPP,
+    whatsappConfigured,
+    maskedOwnerWhatsapp: maskPhoneNumber(ownerWa),
   };
 }
 
 async function logNotification(entry: {
   order_id: string | null;
-  channel: 'email' | 'whatsapp';
+  channel: 'whatsapp';
   recipient: string;
   status: 'sent' | 'failed' | 'skipped';
   attempts: number;
   error_message?: string | null;
   metadata?: Record<string, unknown>;
 }) {
+  if (!isSupabaseConfigured()) return;
   try {
     const supabase = createAdminClient();
     await supabase.from('notification_logs').insert({
@@ -165,134 +133,191 @@ async function logNotification(entry: {
       metadata: entry.metadata || {},
     });
   } catch {
-    // Never fail order flow due to logging
+    // Never fail order or request flow due to logging
   }
+}
+
+async function sendTemplateThenPlainText(params: {
+  provider: WhatsAppProvider;
+  to: string;
+  maskedRecipient: string;
+  orderId: string | null;
+  target: 'owner' | 'buyer';
+  templateName: string;
+  bodyParams: string[];
+  plainText: string;
+  retryDelayMs: number;
+  extraMeta?: Record<string, unknown>;
+}): Promise<{ ok: boolean; attempts: number; result?: WhatsAppSendResult; error?: Error }> {
+  const delivery = await withRetry(
+    async (attempt) => {
+      let templateErr: Error | null = null;
+      try {
+        return await params.provider.sendTemplateMessage({
+          to: params.to,
+          templateName: params.templateName,
+          bodyParams: params.bodyParams,
+        });
+      } catch (err) {
+        templateErr = err instanceof Error ? err : new Error(String(err));
+        await logNotification({
+          order_id: params.orderId,
+          channel: 'whatsapp',
+          recipient: params.maskedRecipient,
+          status: 'failed',
+          attempts: attempt,
+          error_message: `Template (${params.templateName}) attempt ${attempt} failed: ${sanitizeNotificationError(
+            templateErr
+          )}`,
+          metadata: {
+            target: params.target,
+            mode: 'template',
+            attempt,
+            ...(params.extraMeta || {}),
+          },
+        });
+      }
+
+      try {
+        return await params.provider.sendTextMessage(params.to, params.plainText);
+      } catch (textErr) {
+        await logNotification({
+          order_id: params.orderId,
+          channel: 'whatsapp',
+          recipient: params.maskedRecipient,
+          status: 'failed',
+          attempts: attempt,
+          error_message: `Plain-text fallback attempt ${attempt} failed: ${sanitizeNotificationError(
+            textErr
+          )}`,
+          metadata: {
+            target: params.target,
+            mode: 'text_fallback',
+            attempt,
+            ...(params.extraMeta || {}),
+          },
+        });
+        throw textErr instanceof Error ? textErr : new Error(String(textErr));
+      }
+    },
+    3,
+    params.retryDelayMs
+  );
+
+  if (!delivery.error && delivery.result) {
+    await logNotification({
+      order_id: params.orderId,
+      channel: 'whatsapp',
+      recipient: params.maskedRecipient,
+      status: 'sent',
+      attempts: delivery.attempts,
+      metadata: {
+        target: params.target,
+        provider: delivery.result.provider,
+        messageId: delivery.result.messageId,
+        ...(params.extraMeta || {}),
+      },
+    });
+    return { ok: true, attempts: delivery.attempts, result: delivery.result };
+  }
+
+  return {
+    ok: false,
+    attempts: delivery.attempts,
+    error: delivery.error,
+  };
 }
 
 export async function notifyOrderCreated(
   payload: NotificationHookPayload,
   deps: NotifyDependencies = {}
 ): Promise<void> {
-  const demoMode = isDemoMode();
   const siteUrl = getSiteUrl();
   const orderUrl = `${siteUrl}/admin/orders/${encodeURIComponent(payload.orderId)}`;
-  const targets = await resolveAdminTargets();
+  const ownerWa = resolveOwnerWhatsAppNumber();
   const delayMs = deps.retryDelayMs ?? 400;
 
-  const adminWa = targets.adminWhatsapp || DEFAULT_OWNER_WHATSAPP;
   const provider =
     deps.whatsappProvider !== undefined ? deps.whatsappProvider : createWhatsAppProviderFromEnv();
 
-  if (!provider) {
-    const isDev = process.env.NODE_ENV !== 'production';
-    const maskedWa = maskPhoneNumber(adminWa);
-    if (isDev) {
-      console.info(
-        `[WHATSAPP] Order ${payload.orderId} ready for manual WhatsApp alert (${payload.items.length} items, Cloud API not configured).`
-      );
-    }
+  if (!provider || !ownerWa) {
+    const maskedWa = maskPhoneNumber(ownerWa) || 'unconfigured';
     await logNotification({
       order_id: payload.orderId,
       channel: 'whatsapp',
-      recipient: maskedWa || 'owner-whatsapp',
+      recipient: maskedWa,
       status: 'skipped',
       attempts: 1,
-      error_message:
-        'WhatsApp Cloud API not configured; manual Send on WhatsApp link is active.',
-      metadata: { demoMode, manualLinkAvailable: true },
+      error_message: !provider
+        ? 'WhatsApp Cloud API not configured; manual Send on WhatsApp link active.'
+        : 'Owner WhatsApp number is not configured; manual alert skipped.',
+      metadata: { target: 'owner', reason: 'not configured', manualLinkAvailable: true },
     });
     return;
   }
 
-  const templateName = process.env.WHATSAPP_TEMPLATE_NAME || 'indrayani_new_order_alert';
-  const gradeLabel = payload.buyer.grade ? `Grade ${payload.buyer.grade}` : 'Ungraded';
-  const ownerAlertText = buildDemoOrderWhatsAppText({
+  // 1. Send owner alert (template first -> plain text fallback, up to 3 attempts)
+  const areaCity = formatAreaCity(payload.buyer.area, payload.buyer.city);
+  const ownerText = buildOwnerOrderWhatsAppText({
     orderId: payload.orderId,
     buyerName: payload.buyer.name,
     area: payload.buyer.area,
     city: payload.buyer.city,
     itemCount: payload.items.length,
-    totalEstimate: payload.totalEstimate,
     orderUrl,
   });
 
-  const sendTemplate = () =>
-    provider.sendOrderAlertTemplate({
-      to: adminWa,
-      templateName,
-      buyerName: payload.buyer.name,
-      gradeLabel,
-      orderId: payload.orderId,
-      itemCount: payload.items.length,
-      totalEstimate: formatInrPlain(payload.totalEstimate),
+  await sendTemplateThenPlainText({
+    provider,
+    to: ownerWa,
+    maskedRecipient: maskPhoneNumber(ownerWa) || 'owner-whatsapp',
+    orderId: payload.orderId,
+    target: 'owner',
+    templateName: getOwnerTemplateName(),
+    bodyParams: [
+      payload.orderId,
+      payload.buyer.name,
+      areaCity,
+      String(payload.items.length),
       orderUrl,
-    });
+    ],
+    plainText: ownerText,
+    retryDelayMs: delayMs,
+  });
 
-  // 1. Send order-received alert to Owner / Demo WhatsApp (+91 9372035310 default)
-  const ownerRes = await withRetry(async () => {
-    if (provider.sendTextMessage) {
-      try {
-        return await provider.sendTextMessage(adminWa, ownerAlertText);
-      } catch {
-        return await sendTemplate();
-      }
-    }
-    return await sendTemplate();
-  }, 3, delayMs);
+  // 2. Send buyer confirmation ONLY when send_buyer_confirmations is ON (default OFF), and NEVER with prices
+  const sendBuyerEnabled =
+    deps.sendBuyerConfirmationOverride !== undefined
+      ? deps.sendBuyerConfirmationOverride
+      : await getSendBuyerConfirmationsSetting();
 
-  const loggedOwnerRecipient = demoMode
-    ? maskPhoneNumber(adminWa) || 'demo-whatsapp'
-    : maskPhoneNumber(adminWa) || adminWa;
-
-  if (ownerRes.error) {
-    await logNotification({
-      order_id: payload.orderId,
-      channel: 'whatsapp',
-      recipient: loggedOwnerRecipient,
-      status: 'failed',
-      attempts: ownerRes.attempts,
-      error_message: ownerRes.error.message,
-      metadata: { target: 'owner', demoMode },
-    });
-  } else {
-    await logNotification({
-      order_id: payload.orderId,
-      channel: 'whatsapp',
-      recipient: loggedOwnerRecipient,
-      status: 'sent',
-      attempts: ownerRes.attempts,
-      metadata: {
-        target: 'owner',
-        demoMode,
-        provider: ownerRes.result?.provider,
-        messageId: ownerRes.result?.messageId,
-      },
-    });
+  if (!sendBuyerEnabled) {
+    return;
   }
 
-  // 2. Buyer WhatsApp confirmation (NEVER sent in DEMO_MODE=true; never contains buyer grade)
   const rawBuyerPhone = payload.buyer.whatsapp || payload.buyer.phone || '';
   const buyerDigits = normalizeWhatsAppDigits(rawBuyerPhone);
-  if (!demoMode && buyerDigits && provider.sendTextMessage) {
-    const buyerText = buildBuyerOrderWhatsAppText({
-      orderId: payload.orderId,
-      itemCount: payload.items.length,
-    });
-    const buyerRes = await withRetry(
-      () => provider.sendTextMessage!(buyerDigits, buyerText),
-      2,
-      delayMs
-    );
-    await logNotification({
-      order_id: payload.orderId,
-      channel: 'whatsapp',
-      recipient: maskPhoneNumber(buyerDigits) || 'buyer',
-      status: buyerRes.error ? 'failed' : 'sent',
-      attempts: buyerRes.attempts,
-      error_message: buyerRes.error?.message || null,
-      metadata: { target: 'buyer', provider: buyerRes.result?.provider },
-    });
+  if (!buyerDigits) {
+    return;
   }
+
+  const buyerText = buildBuyerOrderWhatsAppText({
+    buyerName: payload.buyer.name,
+    orderId: payload.orderId,
+    itemCount: payload.items.length,
+  });
+
+  await sendTemplateThenPlainText({
+    provider,
+    to: buyerDigits,
+    maskedRecipient: maskPhoneNumber(buyerDigits) || 'buyer-whatsapp',
+    orderId: payload.orderId,
+    target: 'buyer',
+    templateName: getBuyerTemplateName(),
+    bodyParams: [payload.buyer.name, payload.orderId, String(payload.items.length)],
+    plainText: buyerText,
+    retryDelayMs: delayMs,
+  });
 }
 
 export async function notifyAdminBlockedInquiry(
@@ -308,28 +333,42 @@ export async function notifyAdminBlockedInquiry(
 ): Promise<void> {
   const provider =
     deps.whatsappProvider !== undefined ? deps.whatsappProvider : createWhatsAppProviderFromEnv();
-  if (!provider) return;
-
-  const targets = await resolveAdminTargets();
-  const siteUrl = getSiteUrl();
-  const text = `Blocked buyer inquiry from ${payload.buyerName} (Grade ${payload.grade || '-'}, ${payload.itemCount
-    } item(s), Est. ${formatInrPlain(payload.totalEstimate)}). Check ${siteUrl}/admin/buyers`;
-
-  await withRetry(async () => {
-    if (provider.sendTextMessage) {
-      return await provider.sendTextMessage(targets.adminWhatsapp, text);
-    }
-    return await provider.sendOrderAlertTemplate({
-      to: targets.adminWhatsapp,
-      templateName: process.env.WHATSAPP_TEMPLATE_NAME || 'indrayani_new_order_alert',
-      buyerName: `${payload.buyerName} (Blocked)`,
-      gradeLabel: payload.grade ? `Grade ${payload.grade}` : 'Ungraded',
-      orderId: 'BLOCKED-INQ',
-      itemCount: payload.itemCount,
-      totalEstimate: formatInrPlain(payload.totalEstimate),
-      orderUrl: `${siteUrl}/admin/buyers`,
+  const ownerWa = resolveOwnerWhatsAppNumber();
+  if (!provider || !ownerWa) {
+    await logNotification({
+      order_id: null,
+      channel: 'whatsapp',
+      recipient: maskPhoneNumber(ownerWa) || 'unconfigured',
+      status: 'skipped',
+      attempts: 1,
+      error_message: 'not configured',
+      metadata: { target: 'owner', type: 'blocked_inquiry' },
     });
-  }, 2, deps.retryDelayMs ?? 300);
+    return;
+  }
+
+  const siteUrl = getSiteUrl();
+  const buyersUrl = `${siteUrl}/admin/buyers`;
+  const text = `Blocked buyer inquiry from ${payload.buyerName} (${payload.itemCount} item(s)). Open: ${buyersUrl}`;
+
+  await sendTemplateThenPlainText({
+    provider,
+    to: ownerWa,
+    maskedRecipient: maskPhoneNumber(ownerWa) || 'owner-whatsapp',
+    orderId: null,
+    target: 'owner',
+    templateName: getOwnerTemplateName(),
+    bodyParams: [
+      'BLOCKED-INQ',
+      payload.buyerName,
+      payload.grade ? `Grade ${payload.grade}` : 'Blocked',
+      String(payload.itemCount),
+      buyersUrl,
+    ],
+    plainText: text,
+    retryDelayMs: deps.retryDelayMs ?? 300,
+    extraMeta: { type: 'blocked_inquiry' },
+  });
 }
 
 export async function notifyAdminCallbackRequest(
@@ -345,54 +384,46 @@ export async function notifyAdminCallbackRequest(
   },
   deps: NotifyDependencies = {}
 ): Promise<void> {
-  const demoMode = isDemoMode();
   const siteUrl = getSiteUrl();
   const buyersUrl = `${siteUrl}/admin/buyers`;
-  const targets = await resolveAdminTargets();
+  const ownerWa = resolveOwnerWhatsAppNumber();
   const delayMs = deps.retryDelayMs ?? 300;
-  const gradeLabel = payload.grade ? `Grade ${payload.grade}` : 'Ungraded';
   const areaCity = formatAreaCity(payload.area, payload.city);
 
   const provider =
     deps.whatsappProvider !== undefined ? deps.whatsappProvider : createWhatsAppProviderFromEnv();
-  if (!provider || !targets.adminWhatsapp) {
+  if (!provider || !ownerWa) {
+    await logNotification({
+      order_id: null,
+      channel: 'whatsapp',
+      recipient: maskPhoneNumber(ownerWa) || 'unconfigured',
+      status: 'skipped',
+      attempts: 1,
+      error_message: 'not configured',
+      metadata: { target: 'owner', type: 'callback_request', referenceCode: payload.referenceCode },
+    });
     return;
   }
 
-  const templateName = process.env.WHATSAPP_TEMPLATE_NAME || 'indrayani_new_order_alert';
-  const text = `Callback request ${payload.referenceCode} from ${payload.buyerName} (${areaCity}): ${payload.itemCount} items, callback ${payload.phone}. Open: ${buyersUrl}`;
+  const text = `Callback request ${payload.referenceCode} from ${payload.buyerName} (${areaCity}). ${payload.itemCount} items. Open: ${buyersUrl}`;
 
-  const sendTemplate = () =>
-    provider.sendOrderAlertTemplate({
-      to: targets.adminWhatsapp,
-      templateName,
-      buyerName: `${payload.buyerName} (CB ${payload.phone})`,
-      gradeLabel,
-      orderId: payload.referenceCode,
-      itemCount: payload.itemCount,
-      totalEstimate: 'Callback Requested',
-      orderUrl: buyersUrl,
-    });
-
-  const res = await withRetry(async () => {
-    if (provider.sendTextMessage) {
-      try {
-        return await provider.sendTextMessage(targets.adminWhatsapp, text);
-      } catch {
-        return await sendTemplate();
-      }
-    }
-    return await sendTemplate();
-  }, 2, delayMs);
-
-  await logNotification({
-    order_id: null,
-    channel: 'whatsapp',
-    recipient: maskPhoneNumber(targets.adminWhatsapp) || (demoMode ? 'demo-whatsapp' : 'admin'),
-    status: res.error ? 'failed' : 'sent',
-    attempts: res.attempts,
-    error_message: res.error?.message || null,
-    metadata: { type: 'callback_request', referenceCode: payload.referenceCode },
+  await sendTemplateThenPlainText({
+    provider,
+    to: ownerWa,
+    maskedRecipient: maskPhoneNumber(ownerWa) || 'owner-whatsapp',
+    orderId: null,
+    target: 'owner',
+    templateName: getOwnerTemplateName(),
+    bodyParams: [
+      payload.referenceCode,
+      payload.buyerName,
+      areaCity,
+      String(payload.itemCount),
+      buyersUrl,
+    ],
+    plainText: text,
+    retryDelayMs: delayMs,
+    extraMeta: { type: 'callback_request', referenceCode: payload.referenceCode },
   });
 }
 
@@ -408,164 +439,112 @@ export async function notifyAdminRegistrationRequest(
   },
   deps: NotifyDependencies = {}
 ): Promise<void> {
-  const demoMode = isDemoMode();
   const siteUrl = getSiteUrl();
   const buyersUrl = `${siteUrl}/admin/buyers?tab=registrations`;
-  const targets = await resolveAdminTargets();
+  const ownerWa = resolveOwnerWhatsAppNumber();
   const delayMs = deps.retryDelayMs ?? 300;
   const areaCity = formatAreaCity(payload.area, payload.city);
 
   const provider =
     deps.whatsappProvider !== undefined ? deps.whatsappProvider : createWhatsAppProviderFromEnv();
-  if (!provider || !targets.adminWhatsapp) {
+  if (!provider || !ownerWa) {
+    await logNotification({
+      order_id: null,
+      channel: 'whatsapp',
+      recipient: maskPhoneNumber(ownerWa) || 'unconfigured',
+      status: 'skipped',
+      attempts: 1,
+      error_message: 'not configured',
+      metadata: { target: 'owner', type: 'registration_request' },
+    });
     return;
   }
 
-  const templateName = process.env.WHATSAPP_TEMPLATE_NAME || 'indrayani_new_order_alert';
   const text = `New registration request from ${payload.name} (${areaCity}), Phone: ${payload.phone}. Review: ${buyersUrl}`;
 
-  const sendTemplate = () =>
-    provider.sendOrderAlertTemplate({
-      to: targets.adminWhatsapp,
-      templateName,
-      buyerName: payload.name,
-      gradeLabel: 'New Registration',
-      orderId: 'REG-REQ',
-      itemCount: 1,
-      totalEstimate: payload.phone,
-      orderUrl: buyersUrl,
-    });
-
-  const res = await withRetry(async () => {
-    if (provider.sendTextMessage) {
-      try {
-        return await provider.sendTextMessage(targets.adminWhatsapp, text);
-      } catch {
-        return await sendTemplate();
-      }
-    }
-    return await sendTemplate();
-  }, 2, delayMs);
-
-  await logNotification({
-    order_id: null,
-    channel: 'whatsapp',
-    recipient: maskPhoneNumber(targets.adminWhatsapp) || (demoMode ? 'demo-whatsapp' : 'admin'),
-    status: res.error ? 'failed' : 'sent',
-    attempts: res.attempts,
-    error_message: res.error?.message || null,
-    metadata: { type: 'registration_request', buyerName: payload.name },
+  await sendTemplateThenPlainText({
+    provider,
+    to: ownerWa,
+    maskedRecipient: maskPhoneNumber(ownerWa) || 'owner-whatsapp',
+    orderId: null,
+    target: 'owner',
+    templateName: getOwnerTemplateName(),
+    bodyParams: ['REG-REQ', payload.name, areaCity, '1', buyersUrl],
+    plainText: text,
+    retryDelayMs: delayMs,
+    extraMeta: { type: 'registration_request', buyerName: payload.name },
   });
 }
 
 export async function sendTestWhatsApp(options?: {
-  overrideWhatsapp?: string | null;
   whatsappProvider?: WhatsAppProvider | null;
 }): Promise<
   | { ok: true; maskedRecipient: string | null }
   | { ok: false; error: string; referenceCode: string; status: number }
 > {
-  const demoMode = isDemoMode();
-  const targets = await resolveAdminTargets();
-  const recipient = demoMode
-    ? targets.adminWhatsapp
-    : options?.overrideWhatsapp?.trim() || targets.adminWhatsapp;
-  const maskedRecipient = maskPhoneNumber(recipient);
+  const ownerWa = resolveOwnerWhatsAppNumber();
+  const maskedRecipient = maskPhoneNumber(ownerWa);
   const provider =
     options?.whatsappProvider !== undefined
       ? options.whatsappProvider
       : createWhatsAppProviderFromEnv();
 
-  if (!provider) {
+  if (!provider || !ownerWa) {
     const referenceCode = createErrorRef();
     await logNotification({
       order_id: null,
       channel: 'whatsapp',
       recipient: maskedRecipient || 'unconfigured',
-      status: 'failed',
+      status: 'skipped',
       attempts: 1,
-      error_message: 'WhatsApp provider is not configured.',
+      error_message: !provider
+        ? 'WhatsApp Cloud API is not configured.'
+        : 'Owner WhatsApp number env variable is not configured.',
       metadata: { type: 'test_whatsapp', referenceCode },
     });
     return {
       ok: false,
       status: 400,
       referenceCode,
-      error: `WhatsApp Cloud API is not configured on the server; use the direct wa.me button instead. (Ref: ${referenceCode})`,
+      error: !provider
+        ? `WhatsApp Cloud API is not configured on the server; use the direct wa.me button instead. (Ref: ${referenceCode})`
+        : `Owner WhatsApp number is not set on the server. (Ref: ${referenceCode})`,
     };
   }
 
   const siteUrl = getSiteUrl();
   const orderUrl = `${siteUrl}/admin/orders`;
-  const templateName = process.env.WHATSAPP_TEMPLATE_NAME || 'indrayani_new_order_alert';
-  const testText = buildDemoOrderWhatsAppText({
+  const testText = buildOwnerOrderWhatsAppText({
     orderId: 'TEST-0001',
     buyerName: 'Sample Medical Store',
-    area: 'Kalyan',
-    city: 'Kalyan',
-    itemCount: 1,
-    totalEstimate: 1050,
+    area: 'Test Area',
+    city: 'Thane',
+    itemCount: 3,
     orderUrl,
   });
 
-  try {
-    let result;
-    if (provider.sendTextMessage) {
-      try {
-        result = await provider.sendTextMessage(recipient, testText);
-      } catch {
-        result = await provider.sendOrderAlertTemplate({
-          to: recipient,
-          templateName,
-          buyerName: 'Sample Medical Store',
-          gradeLabel: 'Grade B',
-          orderId: 'TEST-0001',
-          itemCount: 1,
-          totalEstimate: formatInrPlain(1050),
-          orderUrl,
-        });
-      }
-    } else {
-      result = await provider.sendOrderAlertTemplate({
-        to: recipient,
-        templateName,
-        buyerName: 'Sample Medical Store',
-        gradeLabel: 'Grade B',
-        orderId: 'TEST-0001',
-        itemCount: 1,
-        totalEstimate: formatInrPlain(1050),
-        orderUrl,
-      });
-    }
+  const outcome = await sendTemplateThenPlainText({
+    provider,
+    to: ownerWa,
+    maskedRecipient: maskedRecipient || 'owner-whatsapp',
+    orderId: null,
+    target: 'owner',
+    templateName: getOwnerTemplateName(),
+    bodyParams: ['TEST-0001', 'Sample Medical Store', 'Test Area, Thane', '3', orderUrl],
+    plainText: testText,
+    retryDelayMs: 250,
+    extraMeta: { type: 'test_whatsapp' },
+  });
 
-    await logNotification({
-      order_id: null,
-      channel: 'whatsapp',
-      recipient: maskedRecipient || 'admin',
-      status: 'sent',
-      attempts: 1,
-      metadata: { type: 'test_whatsapp', demoMode, provider: result.provider, messageId: result.messageId },
-    });
-
+  if (outcome.ok) {
     return { ok: true, maskedRecipient };
-  } catch (err) {
-    const referenceCode = createErrorRef();
-    const safeMsg = err instanceof Error ? err.message : 'WhatsApp delivery failed';
-    console.error(`[notify:test-whatsapp] ref=${referenceCode}: ${safeMsg}`);
-    await logNotification({
-      order_id: null,
-      channel: 'whatsapp',
-      recipient: maskedRecipient || 'admin',
-      status: 'failed',
-      attempts: 1,
-      error_message: 'Test WhatsApp delivery failed.',
-      metadata: { type: 'test_whatsapp', referenceCode },
-    });
-    return {
-      ok: false,
-      status: 502,
-      referenceCode,
-      error: `Unable to send test WhatsApp message right now. (Ref: ${referenceCode})`,
-    };
   }
+
+  const referenceCode = createErrorRef();
+  return {
+    ok: false,
+    status: 502,
+    referenceCode,
+    error: `Unable to send test WhatsApp message right now. (Ref: ${referenceCode})`,
+  };
 }

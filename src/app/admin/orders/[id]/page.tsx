@@ -39,7 +39,6 @@ export default function AdminOrderDetailPage() {
 
   const [order, setOrder] = useState<AdminOrderDetail | null>(null);
   const [shop, setShop] = useState<AppSettingsRow | null>(null);
-  const [demoMode, setDemoMode] = useState(false);
   const [ownerWhatsappUrl, setOwnerWhatsappUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -52,8 +51,7 @@ export default function AdminOrderDetailPage() {
         const data = await res.json();
         setOrder(data.order);
         setShop(data.shopSettings);
-        setDemoMode(Boolean(data.demoMode));
-        setOwnerWhatsappUrl(data.ownerWhatsappUrl || data.demoWhatsappUrl || null);
+        setOwnerWhatsappUrl(data.ownerWhatsappUrl || null);
       }
     } finally {
       setLoading(false);
@@ -104,12 +102,9 @@ export default function AdminOrderDetailPage() {
   const waDigits = buyerPhoneRaw.replace(/\D/g, "");
   const waTarget = waDigits.length === 10 ? `91${waDigits}` : waDigits;
   const waMessage = encodeURIComponent(
-    `Hello ${order.buyers?.name || ""}, your order ${order.id} with ${
+    `Hello ${order.buyers?.name || ""}, your order ${order.id} (${order.order_items.length} items) with ${
       shop?.shop_name || "Indrayani Distributor"
-    } (Est. ${formatINR(Number(order.total_estimate || 0))}) is currently "${order.status.replace(
-      "_",
-      " "
-    )}". Thank you!`
+    } is currently "${order.status.replace("_", " ")}". Thank you!`
   );
   const waHref = waTarget ? `https://wa.me/${waTarget}?text=${waMessage}` : null;
 
@@ -155,7 +150,7 @@ export default function AdminOrderDetailPage() {
             </Button>
           )}
 
-          {!demoMode && waHref && (
+          {waHref && (
             <Button asChild size="sm" variant="outline" className="text-xs border-emerald-200 text-emerald-800 hover:bg-emerald-50">
               <a href={waHref} target="_blank" rel="noopener noreferrer">
                 <MessageCircle className="h-4 w-4 mr-1.5" />

@@ -6,7 +6,6 @@ import { getPublicAppSettings } from '@/lib/settings/public';
 import {
   buildBuyerOrderWhatsAppText,
   buildWhatsAppMeUrl,
-  DEFAULT_OWNER_WHATSAPP,
   formatIndianWhatsAppDisplay,
   normalizeWhatsAppDigits,
 } from '@/lib/whatsapp/provider';
@@ -34,19 +33,19 @@ export async function GET(
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
     }
 
-    const ownerWaDigits = normalizeWhatsAppDigits(
-      publicSettings.shopWhatsapp?.trim() || DEFAULT_OWNER_WHATSAPP
-    );
+    const supportWaDigits = publicSettings.shopWhatsapp?.trim()
+      ? normalizeWhatsAppDigits(publicSettings.shopWhatsapp.trim())
+      : '';
     const buyerText = buildBuyerOrderWhatsAppText({
+      buyerName: session.name,
       orderId: order.id,
-      shopName: publicSettings.shopName,
       itemCount: order.items.length,
     });
 
     return NextResponse.json({
       order,
-      whatsappOrderUrl: buildWhatsAppMeUrl(ownerWaDigits, buyerText),
-      whatsappDisplay: formatIndianWhatsAppDisplay(ownerWaDigits),
+      whatsappOrderUrl: buildWhatsAppMeUrl(supportWaDigits, buyerText),
+      whatsappDisplay: formatIndianWhatsAppDisplay(supportWaDigits),
     });
   } catch (err) {
     return logAndSanitizeError('api/orders/[id]', err, 'Unable to load order details right now.');

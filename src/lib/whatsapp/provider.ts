@@ -1,38 +1,38 @@
-export interface OrderAlertTemplateParams {
+export interface TemplateMessageParams {
   to: string;
   templateName: string;
-  buyerName: string;
-  gradeLabel: string;
-  orderId: string;
-  itemCount: number;
-  totalEstimate: string;
-  orderUrl: string;
+  bodyParams: string[];
+  languageCode?: string;
 }
 
 export interface WhatsAppSendResult {
-  provider: 'meta' | 'twilio';
+  provider: 'meta';
   messageId?: string;
 }
 
 export interface WhatsAppProvider {
-  readonly name: 'meta' | 'twilio';
-  sendOrderAlertTemplate(params: OrderAlertTemplateParams): Promise<WhatsAppSendResult>;
-  sendTextMessage?(to: string, text: string): Promise<WhatsAppSendResult>;
+  readonly name: 'meta';
+  sendTemplateMessage(params: TemplateMessageParams): Promise<WhatsAppSendResult>;
+  sendTextMessage(to: string, text: string): Promise<WhatsAppSendResult>;
 }
 
 /**
- * Exact template text to register in Meta Business Manager (Utility category):
+ * Approved Meta Cloud API templates (Category: Utility, Language: English / en):
  *
- * Template Name: indrayani_new_order_alert (English - en_US or en)
- * Body:
- *   New B2B Order {{1}} from {{2}} ({{3}}).
- *   Items: {{4}} | Est. Total: {{5}}
- *   View & manage order: {{6}}
+ * 1) Owner alert template (env WHATSAPP_TEMPLATE_OWNER, default: order_received_owner):
+ *    "New order {{1}} received from {{2}} ({{3}}). {{4}} items. Open: {{5}}"
+ *
+ * 2) Buyer confirmation template (env WHATSAPP_TEMPLATE_BUYER, default: order_placed_buyer):
+ *    "Hello {{1}}, your order {{2}} has been placed successfully with Indrayani Distributor. {{3}} items. We will confirm it with you shortly."
  */
-export const META_WHATSAPP_TEMPLATE_BODY =
-  'New B2B Order {{1}} from {{2}} ({{3}}).\nItems: {{4}} | Est. Total: {{5}}\nView & manage order: {{6}}';
+export const DEFAULT_OWNER_TEMPLATE_NAME = 'order_received_owner';
+export const DEFAULT_BUYER_TEMPLATE_NAME = 'order_placed_buyer';
 
-export const DEFAULT_OWNER_WHATSAPP = '919372035310';
+export const META_OWNER_TEMPLATE_BODY =
+  'New order {{1}} received from {{2}} ({{3}}). {{4}} items. Open: {{5}}';
+
+export const META_BUYER_TEMPLATE_BODY =
+  'Hello {{1}}, your order {{2}} has been placed successfully with Indrayani Distributor. {{3}} items. We will confirm it with you shortly.';
 
 export function normalizeWhatsAppDigits(raw: string): string {
   const digits = raw.replace(/\D/g, '');
@@ -40,21 +40,13 @@ export function normalizeWhatsAppDigits(raw: string): string {
   return digits;
 }
 
-export function formatIndianWhatsAppDisplay(raw: string): string {
+export function formatIndianWhatsAppDisplay(raw: string | null | undefined): string | null {
+  if (!raw) return null;
   const digits = normalizeWhatsAppDigits(raw);
   if (digits.length === 12 && digits.startsWith('91')) {
     return `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`;
   }
-  return digits ? `+${digits}` : '+91 93720 35310';
-}
-
-export function buildBuyerOrderWhatsAppText(params: {
-  orderId: string;
-  shopName?: string;
-  itemCount: number;
-}): string {
-  const shop = params.shopName?.trim() || 'Indrayani Distributor';
-  return `Hello ${shop}, I have placed Order *${params.orderId}* (${params.itemCount} item${params.itemCount === 1 ? '' : 's'}). Please confirm availability & billing details.`;
+  return digits ? `+${digits}` : null;
 }
 
 export function formatAreaCity(area?: string | null, city?: string | null): string {
@@ -68,28 +60,29 @@ export function formatAreaCity(area?: string | null, city?: string | null): stri
   return cleanArea || cleanCity || 'N/A';
 }
 
-export function buildDemoOrderWhatsAppText(params: {
+export function buildOwnerOrderWhatsAppText(params: {
   orderId: string;
   buyerName: string;
   area?: string | null;
   city?: string | null;
   itemCount: number;
-  totalEstimate: number;
   orderUrl: string;
 }): string {
   const areaPart = formatAreaCity(params.area, params.city);
-  const rounded = Math.round(Number(params.totalEstimate || 0) * 100) / 100;
-  const totalFormatted = Number.isInteger(rounded)
-    ? rounded.toLocaleString('en-IN')
-    : rounded.toLocaleString('en-IN', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      });
-
-  return `New order ${params.orderId} received from ${params.buyerName} (${areaPart}): ${params.itemCount} items, about Rs ${totalFormatted}. Open: ${params.orderUrl}`;
+  return `New order ${params.orderId} received from ${params.buyerName} (${areaPart}). ${params.itemCount} items. Open: ${params.orderUrl}`;
 }
 
-export function buildWhatsAppMeUrl(toRaw: string, text: string): string | null {
+export function buildBuyerOrderWhatsAppText(params: {
+  buyerName?: string;
+  orderId: string;
+  itemCount: number;
+}): string {
+  const buyer = params.buyerName?.trim() || 'Valued Buyer';
+  return `Hello ${buyer}, your order ${params.orderId} has been placed successfully with Indrayani Distributor. ${params.itemCount} items. We will confirm it with you shortly.`;
+}
+
+export function buildWhatsAppMeUrl(toRaw: string | null | undefined, text: string): string | null {
+  if (!toRaw) return null;
   const digits = normalizeWhatsAppDigits(toRaw);
   if (!digits) return null;
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
@@ -103,7 +96,7 @@ export class MetaCloudWhatsAppProvider implements WhatsAppProvider {
     private readonly phoneNumberId: string
   ) {}
 
-  async sendOrderAlertTemplate(params: OrderAlertTemplateParams): Promise<WhatsAppSendResult> {
+  async sendTemplateMessage(params: TemplateMessageParams): Promise<WhatsAppSendResult> {
     const to = normalizeWhatsAppDigits(params.to);
     const url = `https://graph.facebook.com/v21.0/${encodeURIComponent(this.phoneNumberId)}/messages`;
 
@@ -113,18 +106,14 @@ export class MetaCloudWhatsAppProvider implements WhatsAppProvider {
       type: 'template',
       template: {
         name: params.templateName,
-        language: { code: 'en' },
+        language: { code: params.languageCode || 'en' },
         components: [
           {
             type: 'body',
-            parameters: [
-              { type: 'text', text: params.orderId },
-              { type: 'text', text: params.buyerName },
-              { type: 'text', text: params.gradeLabel },
-              { type: 'text', text: String(params.itemCount) },
-              { type: 'text', text: params.totalEstimate },
-              { type: 'text', text: params.orderUrl },
-            ],
+            parameters: params.bodyParams.map((value) => ({
+              type: 'text',
+              text: value,
+            })),
           },
         ],
       },
@@ -141,11 +130,14 @@ export class MetaCloudWhatsAppProvider implements WhatsAppProvider {
 
     const json = (await res.json().catch(() => ({}))) as {
       messages?: { id?: string }[];
-      error?: { message?: string };
+      error?: { message?: string; code?: number };
     };
 
     if (!res.ok) {
-      throw new Error(json.error?.message || `Meta WhatsApp API error (${res.status})`);
+      const code = json.error?.code ? ` [${json.error.code}]` : '';
+      throw new Error(
+        `${json.error?.message || `Meta WhatsApp API error (${res.status})`}${code}`
+      );
     }
 
     return {
@@ -180,11 +172,14 @@ export class MetaCloudWhatsAppProvider implements WhatsAppProvider {
 
     const json = (await res.json().catch(() => ({}))) as {
       messages?: { id?: string }[];
-      error?: { message?: string };
+      error?: { message?: string; code?: number };
     };
 
     if (!res.ok) {
-      throw new Error(json.error?.message || `Meta WhatsApp API error (${res.status})`);
+      const code = json.error?.code ? ` [${json.error.code}]` : '';
+      throw new Error(
+        `${json.error?.message || `Meta WhatsApp API error (${res.status})`}${code}`
+      );
     }
 
     return {
@@ -194,101 +189,7 @@ export class MetaCloudWhatsAppProvider implements WhatsAppProvider {
   }
 }
 
-export class TwilioWhatsAppProvider implements WhatsAppProvider {
-  readonly name = 'twilio' as const;
-
-  constructor(
-    private readonly accountSid: string,
-    private readonly authToken: string,
-    private readonly fromNumber: string
-  ) {}
-
-  async sendOrderAlertTemplate(params: OrderAlertTemplateParams): Promise<WhatsAppSendResult> {
-    const to = `whatsapp:+${normalizeWhatsAppDigits(params.to)}`;
-    const from = this.fromNumber.startsWith('whatsapp:')
-      ? this.fromNumber
-      : `whatsapp:${this.fromNumber}`;
-    const url = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(
-      this.accountSid
-    )}/Messages.json`;
-
-    const text = `New B2B Order ${params.orderId} from ${params.buyerName} (${params.gradeLabel}). Items: ${params.itemCount} | Est. Total: ${params.totalEstimate}. View: ${params.orderUrl}`;
-
-    const form = new URLSearchParams({
-      To: to,
-      From: from,
-      Body: text,
-    });
-
-    const auth = Buffer.from(`${this.accountSid}:${this.authToken}`).toString('base64');
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${auth}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: form.toString(),
-    });
-
-    const json = (await res.json().catch(() => ({}))) as { sid?: string; message?: string };
-    if (!res.ok) {
-      throw new Error(json.message || `Twilio WhatsApp API error (${res.status})`);
-    }
-
-    return {
-      provider: 'twilio',
-      messageId: json.sid,
-    };
-  }
-
-  async sendTextMessage(toRaw: string, text: string): Promise<WhatsAppSendResult> {
-    const to = `whatsapp:+${normalizeWhatsAppDigits(toRaw)}`;
-    const from = this.fromNumber.startsWith('whatsapp:')
-      ? this.fromNumber
-      : `whatsapp:${this.fromNumber}`;
-    const url = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(
-      this.accountSid
-    )}/Messages.json`;
-
-    const form = new URLSearchParams({
-      To: to,
-      From: from,
-      Body: text,
-    });
-
-    const auth = Buffer.from(`${this.accountSid}:${this.authToken}`).toString('base64');
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${auth}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: form.toString(),
-    });
-
-    const json = (await res.json().catch(() => ({}))) as { sid?: string; message?: string };
-    if (!res.ok) {
-      throw new Error(json.message || `Twilio WhatsApp API error (${res.status})`);
-    }
-
-    return {
-      provider: 'twilio',
-      messageId: json.sid,
-    };
-  }
-}
-
 export function createWhatsAppProviderFromEnv(): WhatsAppProvider | null {
-  const providerName = (process.env.WHATSAPP_PROVIDER || 'meta').toLowerCase();
-
-  if (providerName === 'twilio') {
-    const sid = process.env.TWILIO_ACCOUNT_SID?.trim();
-    const token = process.env.TWILIO_AUTH_TOKEN?.trim();
-    const from = process.env.TWILIO_WHATSAPP_FROM?.trim();
-    if (!sid || !token || !from) return null;
-    return new TwilioWhatsAppProvider(sid, token, from);
-  }
-
   const token = process.env.WHATSAPP_TOKEN?.trim();
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
   if (!token || !phoneNumberId) return null;
