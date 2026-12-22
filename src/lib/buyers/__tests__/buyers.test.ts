@@ -211,6 +211,8 @@ describe('No grade or sensitive PII leak check', () => {
       }),
     }));
 
+    process.env.BUYER_SHARED_PASSWORD = 'BuyerSharedPassword!99';
+
     const { GET: searchGET } = await import('@/app/api/buyers/search/route');
     const searchRes = await searchGET(new Request('http://localhost/api/buyers/search?q=shree'));
     const searchText = await searchRes.text();
@@ -225,10 +227,10 @@ describe('No grade or sensitive PII leak check', () => {
     const verifyRes = await verifyPOST(
       new Request('http://localhost/api/buyers/verify', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '198.51.100.12' },
         body: JSON.stringify({
           buyerId: SAMPLE_BUYERS[0].id,
-          last4: '2345',
+          password: 'BuyerSharedPassword!99',
         }),
       })
     );
@@ -240,7 +242,7 @@ describe('No grade or sensitive PII leak check', () => {
     expect(verifyText).not.toContain('9822012345');
   });
 
-  it('returns noPhoneOnFile=true (422) for buyers missing phone and logs callback request without leaking grade', async () => {
+  it('logs callback request without leaking grade', async () => {
     const noPhoneBuyer = {
       id: '55555555-5555-4555-8555-555555555555',
       name: 'No Phone Pharmacy',
@@ -315,19 +317,6 @@ describe('No grade or sensitive PII leak check', () => {
         },
       }),
     }));
-
-    const { POST: verifyPOST } = await import('@/app/api/buyers/verify/route');
-    const verifyRes = await verifyPOST(
-      new Request('http://localhost/api/buyers/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ buyerId: noPhoneBuyer.id }),
-      })
-    );
-    const verifyJson = await verifyRes.json();
-    expect(verifyRes.status).toBe(422);
-    expect(verifyJson.noPhoneOnFile).toBe(true);
-    expect(JSON.stringify(verifyJson)).not.toContain('"grade"');
 
     const { POST: cbPOST } = await import('@/app/api/buyers/callback-request/route');
     const cbRes = await cbPOST(

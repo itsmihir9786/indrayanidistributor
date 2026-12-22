@@ -7,7 +7,8 @@ alter table public.app_settings
   add column if not exists announcement_text text,
   add column if not exists shop_timings text,
   add column if not exists min_order_message text,
-  add column if not exists send_buyer_confirmations boolean not null default false;
+  add column if not exists send_buyer_confirmations boolean not null default false,
+  add column if not exists admin_sessions_revoked_at timestamptz;
 
 -- Public-safe product projection (excludes rate and gst_percent)
 create or replace view public.products_public_view as

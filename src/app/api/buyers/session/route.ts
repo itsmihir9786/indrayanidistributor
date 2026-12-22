@@ -12,11 +12,16 @@ export async function GET() {
       getPublicAppSettings(),
     ]);
 
+    const buyerSignInEnabled = Boolean(process.env.BUYER_SHARED_PASSWORD?.trim());
+    const adminSignInEnabled = Boolean(process.env.ADMIN_LOGIN_PASSWORD?.trim());
+
     if (!session) {
       return NextResponse.json({
         authenticated: false,
         buyer: null,
         settings,
+        buyerSignInEnabled,
+        adminSignInEnabled,
       });
     }
 
@@ -30,6 +35,8 @@ export async function GET() {
         city: session.city,
       },
       settings,
+      buyerSignInEnabled,
+      adminSignInEnabled,
     });
   } catch (err) {
     return logAndSanitizeError('api/buyers/session', err, 'Unable to read session right now.');

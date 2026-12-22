@@ -8,9 +8,9 @@ describe('Admin login & password change security', () => {
     process.env = { ...ORIGINAL_ENV };
   });
 
-  it('ignores any shared demo code when DEMO_MODE is false or unset and returns generic error on wrong password', async () => {
-    delete process.env.DEMO_MODE;
-    process.env.DEMO_LOGIN_CODE = 'TEST-DEMO-CODE-9999';
+  it('ignores legacy demo login env vars completely and rejects wrong ADMIN_LOGIN_PASSWORD with generic error', async () => {
+    process.env.ADMIN_LOGIN_PASSWORD = 'RealStrongAdminPassword!123';
+    (process.env as Record<string, string>).DEMO_LOGIN_CODE = 'LEGACY-CODE-9999';
 
     vi.doMock('@/lib/supabase/server', () => ({
       createSupabaseServerClient: async () => ({
@@ -30,27 +30,24 @@ describe('Admin login & password change security', () => {
     const { POST } = await import('@/app/api/admin/login/route');
 
     const res = await POST(
-      new Request('http://localhost:3000/api/admin/login', {
+      new Request('https://www.indrayanidistributors.com/api/admin/login', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'x-forwarded-for': '198.51.100.41',
         },
         body: JSON.stringify({
-          email: 'owner@indrayani.test',
-          password: 'TEST-DEMO-CODE-9999',
+          password: 'LEGACY-CODE-9999',
         }),
       })
     );
 
     expect(res.status).toBe(401);
     const body = await res.json();
-    expect(body.error).toBe('Incorrect email or password');
+    expect(body.error).toBe('Incorrect password');
 
-    // Also verify explicit DEMO_MODE=false behaves identically
-    process.env.DEMO_MODE = 'false';
-    const resFalse = await POST(
-      new Request('http://localhost:3000/api/admin/login', {
+    const resEmail = await POST(
+      new Request('https://www.indrayanidistributors.com/api/admin/login', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -58,12 +55,12 @@ describe('Admin login & password change security', () => {
         },
         body: JSON.stringify({
           email: 'owner@indrayani.test',
-          password: 'TEST-DEMO-CODE-9999',
+          password: 'LEGACY-CODE-9999',
         }),
       })
     );
-    expect(resFalse.status).toBe(401);
-    expect((await resFalse.json()).error).toBe('Incorrect email or password');
+    expect(resEmail.status).toBe(401);
+    expect((await resEmail.json()).error).toBe('Incorrect email or password');
   });
 
   it('enforces lockout (429) after repeated failed login attempts', async () => {

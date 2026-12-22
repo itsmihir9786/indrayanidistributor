@@ -7,7 +7,6 @@ import {
   Home,
   LayoutGrid,
   LogIn,
-  LogOut,
   Package,
   Search,
   ShoppingCart,
@@ -17,20 +16,12 @@ import {
 import { toast } from "sonner";
 import { computeCartTotals, useB2BCart } from "@/lib/cart/store";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 import { GlobalProductSearch } from "@/components/buyer/GlobalProductSearch";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  BuyerVerifyFlow,
   broadcastBuyerSessionChange,
   type VerifiedBuyerInfo,
 } from "@/components/buyer/BuyerVerifyFlow";
+import { SignInDialog } from "@/components/auth/SignInDialog";
 
 export function Header() {
   const pathname = usePathname();
@@ -40,7 +31,8 @@ export function Header() {
   const hasHydrated = useB2BCart((s) => s.hasHydrated);
 
   const [buyer, setBuyer] = useState<VerifiedBuyerInfo | null>(null);
-  const [requireVerification, setRequireVerification] = useState(true);
+  const [buyerSignInEnabled, setBuyerSignInEnabled] = useState(true);
+  const [adminSignInEnabled, setAdminSignInEnabled] = useState(true);
   const [signInOpen, setSignInOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
@@ -50,8 +42,11 @@ export function Header() {
       .then((r) => r.json())
       .then((data) => {
         setBuyer(data.authenticated && data.buyer ? data.buyer : null);
-        if (typeof data.settings?.requirePhoneVerification === "boolean") {
-          setRequireVerification(data.settings.requirePhoneVerification);
+        if (typeof data.buyerSignInEnabled === "boolean") {
+          setBuyerSignInEnabled(data.buyerSignInEnabled);
+        }
+        if (typeof data.adminSignInEnabled === "boolean") {
+          setAdminSignInEnabled(data.adminSignInEnabled);
         }
       })
       .catch(() => {});
@@ -205,59 +200,20 @@ export function Header() {
         )}
       </header>
 
-      {/* Sign in / Switch Account Dialog */}
-      <Dialog open={signInOpen} onOpenChange={setSignInOpen}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <div className="mb-1 flex items-center gap-2.5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/brand/logo-header.webp"
-                alt="Indrayani Distributors"
-                width={56}
-                height={32}
-                className="h-8 w-auto rounded-md object-contain"
-              />
-              <DialogTitle>Buyer Account Sign In</DialogTitle>
-            </div>
-            <DialogDescription>
-              Sign in as a registered medical shop, hospital, or clinic to place orders and track
-              status (session stays active for 12 hours).
-            </DialogDescription>
-          </DialogHeader>
-
-          {buyer && (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs">
-              <div className="min-w-0">
-                <p className="font-bold uppercase tracking-wide text-emerald-700">Signed in as</p>
-                <p className="font-extrabold text-slate-900 truncate">{buyer.name}</p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleLogout}
-                className="min-h-[44px] shrink-0 border-emerald-300 bg-white text-red-700 hover:bg-red-50"
-              >
-                <LogOut className="h-3.5 w-3.5 mr-1.5" />
-                Sign out
-              </Button>
-            </div>
-          )}
-
-          <BuyerVerifyFlow
-            autoFocusSearch
-            requireVerification={requireVerification}
-            submitLabel="Verify & Sign In"
-            onVerified={(verified) => {
-              setBuyer(verified);
-              setSignInOpen(false);
-              toast.success(`Signed in as ${verified.name}`);
-              router.refresh();
-            }}
-          />
-        </DialogContent>
-      </Dialog>
+      {/* Unified Sign In Dialog (Buyer + Admin tabs) */}
+      <SignInDialog
+        open={signInOpen}
+        onOpenChange={setSignInOpen}
+        buyer={buyer}
+        buyerSignInEnabled={buyerSignInEnabled}
+        adminSignInEnabled={adminSignInEnabled}
+        onBuyerSignedIn={(verified) => {
+          setBuyer(verified);
+          toast.success(`Signed in as ${verified.name}`);
+          router.refresh();
+        }}
+        onBuyerSignedOut={handleLogout}
+      />
 
       {/* Mobile Sticky Bottom Navigation Bar (<640px) */}
       <nav

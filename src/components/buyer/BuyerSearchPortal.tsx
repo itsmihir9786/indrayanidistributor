@@ -105,13 +105,13 @@ export function BuyerSearchPortal() {
   const [hasSearched, setHasSearched] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
-  const [requireVerification, setRequireVerification] = useState(true);
+  const [buyerSignInEnabled, setBuyerSignInEnabled] = useState(true);
   const [activeBuyer, setActiveBuyer] = useState<ActiveBuyerSession | null>(null);
   const [loadingSession, setLoadingSession] = useState(true);
 
   const [selectedBuyer, setSelectedBuyer] = useState<PublicBuyerSuggestion | null>(null);
   const [verifyOpen, setVerifyOpen] = useState(false);
-  const [last4, setLast4] = useState("");
+  const [password, setPassword] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
@@ -128,8 +128,8 @@ export function BuyerSearchPortal() {
       .then((data) => {
         if (!active) return;
         setActiveBuyer(data.authenticated ? data.buyer : null);
-        if (typeof data.settings?.requirePhoneVerification === "boolean") {
-          setRequireVerification(data.settings.requirePhoneVerification);
+        if (typeof data.buyerSignInEnabled === "boolean") {
+          setBuyerSignInEnabled(data.buyerSignInEnabled);
         }
       })
       .catch(() => {})
@@ -194,7 +194,11 @@ export function BuyerSearchPortal() {
   }, [query]);
 
   const submitVerification = useCallback(
-    async (buyer: PublicBuyerSuggestion, digits?: string) => {
+    async (buyer: PublicBuyerSuggestion, accessPassword: string) => {
+      if (!buyerSignInEnabled) {
+        setVerifyError("Buyer sign-in is disabled. Please contact Indrayani Distributor.");
+        return;
+      }
       setVerifying(true);
       setVerifyError(null);
       try {
@@ -203,17 +207,17 @@ export function BuyerSearchPortal() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             buyerId: buyer.id,
-            ...(digits ? { last4: digits } : {}),
+            password: accessPassword,
           }),
         });
         const data = await res.json();
         if (!res.ok) {
-          setVerifyError(data.error || "Verification failed");
+          setVerifyError(data.error || "Sign in failed");
           return;
         }
         setActiveBuyer(data.buyer);
         setVerifyOpen(false);
-        setLast4("");
+        setPassword("");
         toast.success(`Welcome, ${data.buyer.name}!`);
         router.push("/catalog");
       } catch {
@@ -222,20 +226,14 @@ export function BuyerSearchPortal() {
         setVerifying(false);
       }
     },
-    [router]
+    [buyerSignInEnabled, router]
   );
 
   const handleSelectSuggestion = (buyer: PublicBuyerSuggestion) => {
     setOpenDropdown(false);
     setSelectedBuyer(buyer);
     setVerifyError(null);
-    setLast4("");
-
-    if (!requireVerification) {
-      submitVerification(buyer);
-      return;
-    }
-
+    setPassword("");
     setVerifyOpen(true);
   };
 
@@ -454,11 +452,10 @@ export function BuyerSearchPortal() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-teal-600" />
-              Verify Your Account
+              Buyer Account Sign In · ग्राहक लॉग इन
             </DialogTitle>
             <DialogDescription>
-              Apne registered mobile number ke aakhri 4 ank daalein (Enter the last 4 digits of your
-              registered phone number).
+              Apna shop access password darj karein (Enter your buyer access password).
             </DialogDescription>
           </DialogHeader>
 
@@ -466,7 +463,7 @@ export function BuyerSearchPortal() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                submitVerification(selectedBuyer, last4);
+                submitVerification(selectedBuyer, password);
               }}
               className="space-y-4"
             >
@@ -480,22 +477,20 @@ export function BuyerSearchPortal() {
 
               <div className="space-y-1.5">
                 <label
-                  htmlFor="verify-last4"
+                  htmlFor="verify-buyer-password"
                   className="block text-xs font-semibold uppercase tracking-wide text-slate-700"
                 >
-                  Last 4 Digits of Registered Mobile
+                  Access Password · एक्सेस पासवर्ड
                 </label>
                 <Input
-                  id="verify-last4"
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]{4}"
-                  maxLength={4}
+                  id="verify-buyer-password"
+                  type="password"
                   autoFocus
-                  value={last4}
-                  onChange={(e) => setLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                  placeholder="• • • •"
-                  className="h-12 text-center text-2xl font-bold tracking-[0.5em]"
+                  disabled={!buyerSignInEnabled}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter buyer access password"
+                  className="h-11"
                   required
                 />
               </div>
@@ -503,18 +498,6 @@ export function BuyerSearchPortal() {
               {verifyError && (
                 <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700 space-y-2">
                   <p>{verifyError}</p>
-                  {verifyError.includes("No mobile number") && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setVerifyOpen(false);
-                        setRegisterOpen(true);
-                      }}
-                      className="font-bold text-teal-700 underline"
-                    >
-                      Submit registration / update request →
-                    </button>
-                  )}
                 </div>
               )}
 
@@ -524,11 +507,11 @@ export function BuyerSearchPortal() {
                 </Button>
                 <Button
                   type="submit"
-                  disabled={verifying || last4.length !== 4}
+                  disabled={!buyerSignInEnabled || verifying || password.length === 0}
                   className="bg-teal-600 hover:bg-teal-700"
                 >
                   {verifying && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
-                  Verify & Open Catalogue
+                  Sign In & Open Catalogue
                 </Button>
               </div>
             </form>

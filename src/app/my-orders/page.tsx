@@ -28,15 +28,15 @@ export default function MyOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [unverified, setUnverified] = useState(false);
   const [buyerName, setBuyerName] = useState<string | null>(null);
-  const [requireVerification, setRequireVerification] = useState(true);
+  const [buyerSignInEnabled, setBuyerSignInEnabled] = useState(true);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
     try {
       const sessRes = await fetch("/api/buyers/session");
       const sess = await sessRes.json();
-      if (typeof sess.settings?.requirePhoneVerification === "boolean") {
-        setRequireVerification(sess.settings.requirePhoneVerification);
+      if (typeof sess.buyerSignInEnabled === "boolean") {
+        setBuyerSignInEnabled(sess.buyerSignInEnabled);
       }
       if (!sess.authenticated) {
         setUnverified(true);
@@ -107,14 +107,14 @@ export default function MyOrdersPage() {
               Sign In to View Your Orders
             </CardTitle>
             <p className="text-xs sm:text-sm text-slate-500">
-              Search your registered medical shop, hospital, or clinic and confirm with the last 4
-              digits of your mobile number.
+              Select your registered shop, hospital, or clinic and enter your buyer access password.
+              · अपनी दुकान चुनें और एक्सेस पासवर्ड दर्ज करें।
             </p>
           </CardHeader>
           <CardContent className="pt-2">
             <BuyerVerifyFlow
-              requireVerification={requireVerification}
-              submitLabel="Verify & View My Orders"
+              buyerSignInEnabled={buyerSignInEnabled}
+              submitLabel="Sign In & View My Orders"
               onVerified={(verified) => {
                 toast.success(`Signed in as ${verified.name}`);
                 loadOrders();

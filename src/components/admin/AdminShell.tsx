@@ -4,7 +4,6 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  AlertTriangle,
   Bell,
   ExternalLink,
   ImagePlus,
@@ -44,9 +43,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [demoMode, setDemoMode] = useState(false);
   const [actionCount, setActionCount] = useState(0);
 
+  const [useEmailLogin, setUseEmailLogin] = useState(false);
   const [emailInput, setEmailInput] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
   const [signingIn, setSigningIn] = useState(false);
@@ -57,9 +56,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     try {
       const res = await fetch("/api/admin/me");
       if (res.ok) {
-        const me = await res.json().catch(() => ({}));
         setIsAuthenticated(true);
-        setDemoMode(Boolean(me.demoMode));
         const dashRes = await fetch("/api/admin/dashboard");
         if (dashRes.ok) {
           const dash = await dashRes.json();
@@ -69,7 +66,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         }
       } else {
         setIsAuthenticated(false);
-        setDemoMode(false);
       }
     } catch {
       setIsAuthenticated(false);
@@ -198,17 +194,25 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       const res = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: emailInput.trim(),
-          password: passwordInput,
-        }),
+        body: JSON.stringify(
+          useEmailLogin
+            ? {
+                email: emailInput.trim(),
+                password: passwordInput,
+              }
+            : {
+                password: passwordInput,
+              }
+        ),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setAuthError(
-          res.status === 429
+          res.status === 429 || res.status === 503
             ? data.error || "Too many failed attempts. Please wait and try again."
-            : "Incorrect email or password"
+            : useEmailLogin
+              ? "Incorrect email or password"
+              : "Incorrect password"
         );
         return;
       }
@@ -263,31 +267,34 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               Owner / Staff Login
             </h1>
             <CardDescription>
-              Sign in with your account email and password.
+              Sign in with your admin password. · एडमिन पासवर्ड दर्ज करें।
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <form onSubmit={handleLogin} className="space-y-3.5">
+              {useEmailLogin && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="admin-email">Email</Label>
+                  <Input
+                    id="admin-email"
+                    type="email"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="Enter your email"
+                    autoComplete="username"
+                    required
+                  />
+                </div>
+              )}
               <div className="space-y-1.5">
-                <Label htmlFor="admin-email">Email</Label>
-                <Input
-                  id="admin-email"
-                  type="email"
-                  value={emailInput}
-                  onChange={(e) => setEmailInput(e.target.value)}
-                  placeholder="Enter your email"
-                  autoComplete="username"
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="admin-pass">Password</Label>
+                <Label htmlFor="admin-pass">Admin Password · एडमिन पासवर्ड</Label>
                 <Input
                   id="admin-pass"
                   type="password"
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
-                  placeholder="Enter your password"
+                  placeholder="Enter admin password"
+                  autoComplete="current-password"
                   required
                 />
               </div>
@@ -302,12 +309,25 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 type="submit"
                 size="lg"
                 disabled={signingIn}
-                className="w-full bg-teal-600 hover:bg-teal-700"
+                className="w-full min-h-[44px] bg-teal-600 hover:bg-teal-700"
               >
                 {signingIn && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
-                Sign In
+                Sign In as Admin
               </Button>
             </form>
+
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setUseEmailLogin((v) => !v);
+                  setAuthError(null);
+                }}
+                className="text-xs font-medium text-slate-500 hover:text-teal-700 underline"
+              >
+                {useEmailLogin ? "Use shared admin password instead" : "Sign in with email & password instead"}
+              </button>
+            </div>
 
             <div className="text-center pt-1">
               <Link
@@ -448,15 +468,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="flex-1 p-4 sm:p-6">
-          {demoMode && (
-            <div
-              role="status"
-              className="no-print mb-4 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-900"
-            >
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
-              <span>DEMO MODE: alerts go to demo contacts only</span>
-            </div>
-          )}
           {children}
         </main>
       </div>

@@ -26,10 +26,8 @@ describe('Privacy, PII isolation, and client bundle checks', () => {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-test';
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-test';
     process.env.BUYER_SESSION_SECRET = '0123456789abcdef0123456789abcdef';
-
-    process.env.DEMO_MODE = 'true';
-    process.env.DEMO_ALERT_EMAIL = 'secret-demo-alerts@example.com';
-    process.env.DEMO_ALERT_WHATSAPP = '919800007777';
+    process.env.BUYER_SHARED_PASSWORD = 'SharedBuyerPassword!99';
+    process.env.OWNER_WHATSAPP_NUMBER = '919800007777';
 
     const fullBuyerRow = {
       id: '11111111-1111-4111-8111-111111111111',
@@ -144,8 +142,8 @@ describe('Privacy, PII isolation, and client bundle checks', () => {
     const verifyRes = await verifyBuyer(
       new Request('http://localhost/api/buyers/verify', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ buyerId: fullBuyerRow.id, last4: '2345' }),
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '198.51.100.55' },
+        body: JSON.stringify({ buyerId: fullBuyerRow.id, password: 'SharedBuyerPassword!99' }),
       })
     );
     expect(verifyRes.status).toBe(200);
@@ -188,8 +186,8 @@ describe('Privacy, PII isolation, and client bundle checks', () => {
     const sessionText = await sessionRes.text();
     expect(sessionText).not.toContain('secret-owner@example.com');
     expect(sessionText).not.toContain('919988776655');
-    expect(sessionText).not.toContain('secret-demo-alerts@example.com');
     expect(sessionText).not.toContain('919800007777');
+    expect(sessionText).not.toContain('SharedBuyerPassword!99');
     expect(sessionText).not.toContain('admin_email');
     expect(sessionText).not.toContain('admin_whatsapp');
     expect(sessionText).not.toContain('grade');
@@ -209,7 +207,6 @@ describe('Privacy, PII isolation, and client bundle checks', () => {
     );
     const regText = await regRes.text();
     expect(regRes.status).toBe(201);
-    expect(regText).not.toContain('secret-demo-alerts@example.com');
     expect(regText).not.toContain('919800007777');
   });
 
@@ -278,34 +275,30 @@ describe('Privacy, PII isolation, and client bundle checks', () => {
       'ADMIN_EMAIL',
       'ADMIN_WHATSAPP_NUMBER',
       'ADMIN_INITIAL_PASSWORD',
-      'SMTP_HOST',
-      'SMTP_USER',
-      'SMTP_PASS',
+      'ADMIN_LOGIN_PASSWORD',
+      'BUYER_SHARED_PASSWORD',
+      'OWNER_WHATSAPP_NUMBER',
       'WHATSAPP_TOKEN',
       'WHATSAPP_PHONE_NUMBER_ID',
       'SUPABASE_SERVICE_ROLE_KEY',
       'SUPABASE_SECRET_KEY',
       'BUYER_SESSION_SECRET',
-      'TWILIO_AUTH_TOKEN',
-      'TWILIO_ACCOUNT_SID',
-      'DEMO_MODE',
-      'DEMO_ALERT_EMAIL',
-      'DEMO_ALERT_WHATSAPP',
+      'ADMIN_SESSION_SECRET',
     ]);
 
     for (const k of [
       'ADMIN_EMAIL',
       'ADMIN_WHATSAPP_NUMBER',
       'ADMIN_INITIAL_PASSWORD',
-      'SMTP_USER',
-      'SMTP_PASS',
+      'ADMIN_LOGIN_PASSWORD',
+      'BUYER_SHARED_PASSWORD',
+      'OWNER_WHATSAPP_NUMBER',
       'WHATSAPP_TOKEN',
       'WHATSAPP_PHONE_NUMBER_ID',
       'SUPABASE_SERVICE_ROLE_KEY',
       'SUPABASE_SECRET_KEY',
       'BUYER_SESSION_SECRET',
-      'DEMO_ALERT_EMAIL',
-      'DEMO_ALERT_WHATSAPP',
+      'ADMIN_SESSION_SECRET',
     ]) {
       const val = (localEnv[k] || process.env[k] || '').trim();
       if (val.length >= 4) forbiddenStrings.add(val);

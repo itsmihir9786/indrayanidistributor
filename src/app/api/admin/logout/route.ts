@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getAdminCookieOptions } from '@/lib/auth/admin-session';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export async function POST() {
@@ -8,5 +9,8 @@ export async function POST() {
   } catch {
     // Ignore errors when env is not configured
   }
-  return NextResponse.json({ ok: true });
+  const opts = getAdminCookieOptions();
+  const res = NextResponse.json({ ok: true });
+  res.cookies.set(opts.name, '', { ...opts, maxAge: 0 });
+  return res;
 }

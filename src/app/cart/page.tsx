@@ -23,10 +23,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  BuyerVerifyFlow,
   broadcastBuyerSessionChange,
   type VerifiedBuyerInfo,
 } from "@/components/buyer/BuyerVerifyFlow";
+import { SignInDialog } from "@/components/auth/SignInDialog";
 
 export default function CartPage() {
   const router = useRouter();
@@ -40,7 +40,8 @@ export default function CartPage() {
   const hasHydrated = useB2BCart((s) => s.hasHydrated);
 
   const [buyer, setBuyer] = useState<VerifiedBuyerInfo | null>(null);
-  const [requireVerification, setRequireVerification] = useState(true);
+  const [buyerSignInEnabled, setBuyerSignInEnabled] = useState(true);
+  const [adminSignInEnabled, setAdminSignInEnabled] = useState(true);
   const [sessionChecked, setSessionChecked] = useState(false);
   const [showIdentifyStep, setShowIdentifyStep] = useState(false);
   const [placing, setPlacing] = useState(false);
@@ -76,8 +77,11 @@ export default function CartPage() {
         } else {
           setBuyer(null);
         }
-        if (typeof data.settings?.requirePhoneVerification === "boolean") {
-          setRequireVerification(data.settings.requirePhoneVerification);
+        if (typeof data.buyerSignInEnabled === "boolean") {
+          setBuyerSignInEnabled(data.buyerSignInEnabled);
+        }
+        if (typeof data.adminSignInEnabled === "boolean") {
+          setAdminSignInEnabled(data.adminSignInEnabled);
         }
       })
       .catch(() => {})
@@ -383,10 +387,10 @@ export default function CartPage() {
                       Place Order
                     </Button>
                   </div>
-                ) : !showIdentifyStep ? (
+                ) : (
                   <div className="space-y-3 pt-1">
                     <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-3 text-xs text-teal-900">
-                      Press <strong>Place Order</strong> to quickly verify your registered shop or
+                      Press <strong>Place Order</strong> to sign in with your registered shop or
                       hospital right here — your cart items stay safe.
                     </div>
                     <Button
@@ -399,38 +403,27 @@ export default function CartPage() {
                       Place Order
                     </Button>
                   </div>
-                ) : (
-                  <div className="rounded-xl border border-teal-200 bg-slate-50/80 p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-extrabold uppercase tracking-wide text-teal-800">
-                        Verify Your Shop to Place Order
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setShowIdentifyStep(false)}
-                        className="text-xs font-semibold text-slate-500 hover:text-slate-700"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                    <BuyerVerifyFlow
-                      autoFocusSearch
-                      requireVerification={requireVerification}
-                      submitLabel="Confirm & Unlock Place Order"
-                      onVerified={(verified) => {
-                        setBuyer(verified);
-                        setShowIdentifyStep(false);
-                        syncCartRates();
-                        toast.success(`Verified ${verified.name}. Press Place Order to submit!`);
-                      }}
-                    />
-                  </div>
                 )}
               </CardContent>
             </Card>
           </div>
         </div>
       )}
+
+      <SignInDialog
+        open={showIdentifyStep}
+        onOpenChange={setShowIdentifyStep}
+        buyer={buyer}
+        buyerSignInEnabled={buyerSignInEnabled}
+        adminSignInEnabled={adminSignInEnabled}
+        onBuyerSignedIn={(verified) => {
+          setBuyer(verified);
+          setShowIdentifyStep(false);
+          syncCartRates();
+          toast.success(`Signed in as ${verified.name}. Press Place Order to submit!`);
+        }}
+        onBuyerSignedOut={handleLogoutBuyer}
+      />
     </div>
   );
 }

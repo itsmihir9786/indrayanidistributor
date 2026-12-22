@@ -159,10 +159,10 @@ export default async function HomePage() {
               <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white">
                 <ShieldCheck className="h-5 w-5" />
               </div>
-              <h2 className="text-sm font-bold text-slate-900">Verify on Cart Page</h2>
+              <h2 className="text-sm font-bold text-slate-900">Sign In on Cart Page</h2>
               <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-                When pressing Place Order, search your shop name and confirm with the last 4 digits
-                of your registered mobile (stays active 12 hours).
+                When pressing Place Order, select your shop name and enter your buyer access
+                password (stays active 12 hours).
               </p>
             </div>
 

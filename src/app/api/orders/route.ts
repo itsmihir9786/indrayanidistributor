@@ -77,6 +77,10 @@ export async function POST(request: Request) {
       );
     }
 
+    console.info(
+      `[buyer-order] Buyer placed order: buyerId=${session.buyerId} name="${session.name}" orderId=${outcome.order.id} items=${outcome.order.items.length}`
+    );
+
     return NextResponse.json(
       {
         order: outcome.order,

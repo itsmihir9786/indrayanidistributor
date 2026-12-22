@@ -2,9 +2,13 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
+  AlertTriangle,
   Building2,
   CheckCircle2,
+  Eye,
+  EyeOff,
   Hospital,
+  KeyRound,
   Loader2,
   MapPin,
   PhoneCall,
@@ -100,15 +104,15 @@ export function broadcastBuyerSessionChange(buyer: VerifiedBuyerInfo | null) {
 
 interface BuyerVerifyFlowProps {
   onVerified: (buyer: VerifiedBuyerInfo) => void;
-  requireVerification?: boolean;
+  buyerSignInEnabled?: boolean;
   submitLabel?: string;
   autoFocusSearch?: boolean;
 }
 
 export function BuyerVerifyFlow({
   onVerified,
-  requireVerification: requireVerificationProp,
-  submitLabel = "Confirm & Continue",
+  buyerSignInEnabled: buyerSignInEnabledProp,
+  submitLabel = "Sign In · साइन इन करें",
   autoFocusSearch = false,
 }: BuyerVerifyFlowProps) {
   const cartItems = useB2BCart((s) => s.items);
@@ -121,18 +125,19 @@ export function BuyerVerifyFlow({
   const [hasSearched, setHasSearched] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
-  const [requireVerification, setRequireVerification] = useState(
-    requireVerificationProp ?? true
+  const [buyerSignInEnabled, setBuyerSignInEnabled] = useState<boolean>(
+    buyerSignInEnabledProp ?? true
   );
   const [selectedBuyer, setSelectedBuyer] = useState<PublicBuyerSuggestion | null>(null);
 
-  // Step 2: Last-4 digits verification
-  const [last4, setLast4] = useState("");
+  // Step 2: Shared buyer access password
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
-  // Fallback for buyers with no mobile number on file
-  const [noPhoneMode, setNoPhoneMode] = useState(false);
+  // Optional callback support if a shop needs help signing in
+  const [callbackMode, setCallbackMode] = useState(false);
   const [callbackPhone, setCallbackPhone] = useState("");
   const [callbackNotes, setCallbackNotes] = useState("");
   const [sendingCallback, setSendingCallback] = useState(false);
@@ -143,19 +148,19 @@ export function BuyerVerifyFlow({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (typeof requireVerificationProp === "boolean") {
-      setRequireVerification(requireVerificationProp);
+    if (typeof buyerSignInEnabledProp === "boolean") {
+      setBuyerSignInEnabled(buyerSignInEnabledProp);
       return;
     }
     fetch("/api/buyers/session")
       .then((r) => r.json())
       .then((data) => {
-        if (typeof data.settings?.requirePhoneVerification === "boolean") {
-          setRequireVerification(data.settings.requirePhoneVerification);
+        if (typeof data.buyerSignInEnabled === "boolean") {
+          setBuyerSignInEnabled(data.buyerSignInEnabled);
         }
       })
       .catch(() => {});
-  }, [requireVerificationProp]);
+  }, [buyerSignInEnabledProp]);
 
   // Debounced search (min 2 chars)
   useEffect(() => {
@@ -201,7 +206,11 @@ export function BuyerVerifyFlow({
   }, [query]);
 
   const submitVerification = useCallback(
-    async (buyer: PublicBuyerSuggestion, digits?: string) => {
+    async (buyer: PublicBuyerSuggestion, accessPassword: string) => {
+      if (!buyerSignInEnabled) {
+        setVerifyError("Buyer sign-in is disabled. Please contact Indrayani Distributor.");
+        return;
+      }
       setVerifying(true);
       setVerifyError(null);
       try {
@@ -210,25 +219,26 @@ export function BuyerVerifyFlow({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             buyerId: buyer.id,
-            ...(digits ? { last4: digits } : {}),
+            password: accessPassword,
           }),
         });
         const data = await res.json();
 
-        if (res.status === 422 && data.noPhoneOnFile) {
-          setNoPhoneMode(true);
-          setVerifyError(null);
-          return;
-        }
-
         if (!res.ok) {
+          if (data.buyerSignInDisabled) {
+            setBuyerSignInEnabled(false);
+          }
           setVerifyError(
-            sanitizeClientErrorMessage(data.error, "Verification failed. Please check digits.")
+            sanitizeClientErrorMessage(
+              data.error,
+              "Incorrect shop access password. Please try again."
+            )
           );
           return;
         }
 
         const verifiedBuyer = data.buyer as VerifiedBuyerInfo;
+        setPassword("");
         broadcastBuyerSessionChange(verifiedBuyer);
         onVerified(verifiedBuyer);
       } catch {
@@ -237,21 +247,17 @@ export function BuyerVerifyFlow({
         setVerifying(false);
       }
     },
-    [onVerified]
+    [buyerSignInEnabled, onVerified]
   );
 
   const handleSelectSuggestion = (buyer: PublicBuyerSuggestion) => {
     setOpenDropdown(false);
     setSelectedBuyer(buyer);
     setVerifyError(null);
-    setLast4("");
-    setNoPhoneMode(false);
+    setPassword("");
+    setCallbackMode(false);
     setCallbackRef(null);
     setCallbackError(null);
-
-    if (!requireVerification) {
-      submitVerification(buyer);
-    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -308,9 +314,9 @@ export function BuyerVerifyFlow({
 
   const resetSelection = () => {
     setSelectedBuyer(null);
-    setLast4("");
+    setPassword("");
     setVerifyError(null);
-    setNoPhoneMode(false);
+    setCallbackMode(false);
     setCallbackPhone("");
     setCallbackNotes("");
     setCallbackRef(null);
@@ -319,11 +325,27 @@ export function BuyerVerifyFlow({
 
   return (
     <div className="space-y-4">
+      {!buyerSignInEnabled && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+          <div>
+            <p className="font-bold">Buyer sign-in is currently disabled</p>
+            <p className="mt-0.5">
+              Please contact Indrayani Distributor · अभी ग्राहक लॉग इन बंद है, कृपया डिस्ट्रीब्यूटर से
+              संपर्क करें।
+            </p>
+          </div>
+        </div>
+      )}
+
       {!selectedBuyer ? (
         <>
           <div className="space-y-1.5">
             <Label htmlFor="buyer-verify-search" className="text-xs font-bold text-slate-700">
-              1. Find your shop or hospital
+              1. Select Shop / Hospital · अपनी दुकान या अस्पताल चुनें
             </Label>
             <div className="relative flex items-center rounded-xl border border-slate-300 bg-white focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-500/20">
               <Search className="pointer-events-none ml-3 h-4 w-4 shrink-0 text-teal-600" />
@@ -338,7 +360,7 @@ export function BuyerVerifyFlow({
                   if (suggestions.length > 0 || hasSearched) setOpenDropdown(true);
                 }}
                 onKeyDown={handleKeyDown}
-                placeholder="Type shop / hospital name (min 2 letters)"
+                placeholder="Type shop / hospital name · दुकान का नाम लिखें"
                 role="combobox"
                 aria-controls="buyer-verify-listbox"
                 aria-autocomplete="list"
@@ -364,17 +386,15 @@ export function BuyerVerifyFlow({
               ) : null}
             </div>
             <p className="text-[11px] text-slate-500">
-              e.g. <em>&quot;shree med&quot;</em>, <em>&quot;city hosp&quot;</em> · Apne shop ya
-              hospital ka naam search karein
+              Type at least 2 letters · कम से कम 2 अक्षर टाइप करें
             </p>
           </div>
 
-          {/* In-flow suggestions list (never overlaps buttons below) */}
           {openDropdown && query.trim().length >= 2 && (
             <div
               id="buyer-verify-listbox"
               role="listbox"
-              className="max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-sm"
+              className="max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-sm"
             >
               {loading && suggestions.length === 0 ? (
                 <div className="p-3 space-y-2">
@@ -399,7 +419,7 @@ export function BuyerVerifyFlow({
                     className="min-h-[44px] border-teal-200 text-teal-700 hover:bg-teal-50 text-xs"
                   >
                     <UserPlus className="h-4 w-4 mr-1.5" />
-                    Not listed? Register
+                    Not listed? Register · सूची में नहीं? रजिस्टर करें
                   </Button>
                 </div>
               ) : (
@@ -458,7 +478,7 @@ export function BuyerVerifyFlow({
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/50 px-3 text-xs font-semibold text-teal-700 hover:bg-teal-50 transition"
             >
               <UserPlus className="h-4 w-4 shrink-0" />
-              Not listed? Register
+              Not listed? Register · नया रजिस्ट्रेशन
             </button>
           </div>
         </>
@@ -467,7 +487,7 @@ export function BuyerVerifyFlow({
           <div className="flex items-start justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50/70 p-3">
             <div className="min-w-0">
               <p className="text-[11px] font-bold uppercase tracking-wide text-teal-700">
-                Selected Account
+                Selected Account · चुना गया खाता
               </p>
               <p className="text-sm font-bold text-slate-900 truncate">{selectedBuyer.name}</p>
               <p className="text-xs text-slate-600">
@@ -482,7 +502,7 @@ export function BuyerVerifyFlow({
               onClick={resetSelection}
               className="min-h-[44px] text-xs font-semibold text-teal-800 hover:bg-teal-100"
             >
-              Change
+              Change · बदलें
             </Button>
           </div>
 
@@ -493,27 +513,26 @@ export function BuyerVerifyFlow({
                 Callback Request Saved ({callbackRef})
               </div>
               <p>
-                Indrayani Distributor has been notified with your mobile number ({callbackPhone})
-                {cartItems.length > 0 ? ` and your ${cartItems.length} cart item(s)` : ""}. Our
-                desk will call you back shortly to confirm and activate your number.
+                Indrayani Distributor has received your callback request ({callbackPhone}). Our desk
+                will call you back shortly with your shop access password.
               </p>
             </div>
-          ) : noPhoneMode ? (
+          ) : callbackMode ? (
             <form onSubmit={handleSubmitCallback} className="space-y-3">
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 flex items-start gap-2">
                 <PhoneCall className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-bold">No mobile number on file for this shop</p>
+                  <p className="font-bold">Request Callback · कॉलबैक का अनुरोध करें</p>
                   <p className="mt-0.5">
-                    Add your number and we&apos;ll call you back to confirm your order and update
-                    your account.
+                    Leave your mobile number and we will call you back to share access or confirm
+                    your order.
                   </p>
                 </div>
               </div>
 
               <div className="space-y-1.5">
                 <Label htmlFor="callback-phone" className="text-xs font-bold text-slate-700">
-                  Your 10-Digit Mobile Number *
+                  Your 10-Digit Mobile Number · मोबाइल नंबर *
                 </Label>
                 <Input
                   id="callback-phone"
@@ -530,7 +549,7 @@ export function BuyerVerifyFlow({
 
               <div className="space-y-1.5">
                 <Label htmlFor="callback-notes" className="text-xs font-semibold text-slate-700">
-                  Message / Urgent Notes (optional)
+                  Message / Urgent Notes · संदेश (optional)
                 </Label>
                 <Textarea
                   id="callback-notes"
@@ -552,12 +571,12 @@ export function BuyerVerifyFlow({
                 <button
                   type="button"
                   onClick={() => {
-                    setNoPhoneMode(false);
+                    setCallbackMode(false);
                     setCallbackError(null);
                   }}
                   className="min-h-[44px] text-xs font-semibold text-slate-600 hover:text-teal-700 underline"
                 >
-                  ← Try 4-digit verify instead
+                  ← Back to password sign in
                 </button>
                 <Button
                   type="submit"
@@ -573,41 +592,54 @@ export function BuyerVerifyFlow({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                submitVerification(selectedBuyer, last4);
+                submitVerification(selectedBuyer, password);
               }}
               className="space-y-3"
             >
               <div className="space-y-1.5">
-                <Label htmlFor="inline-verify-last4" className="text-xs font-bold text-slate-700">
-                  2. Enter the last 4 digits of your registered mobile to confirm
+                <Label htmlFor="buyer-access-password" className="text-xs font-bold text-slate-700">
+                  2. Access Password · एक्सेस पासवर्ड दर्ज करें
                 </Label>
-                <Input
-                  id="inline-verify-last4"
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]{4}"
-                  maxLength={4}
-                  autoFocus
-                  value={last4}
-                  onChange={(e) => setLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                  placeholder="• • • •"
-                  className="h-12 text-center text-2xl font-bold tracking-[0.5em]"
-                  required
-                />
+                <div className="relative">
+                  <KeyRound className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-teal-600" />
+                  <Input
+                    id="buyer-access-password"
+                    type={showPassword ? "text" : "password"}
+                    autoFocus
+                    disabled={!buyerSignInEnabled || verifying}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter buyer access password"
+                    autoComplete="current-password"
+                    className="min-h-[44px] pl-9 pr-11"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
                 <p className="text-[11px] text-slate-500">
-                  Apne registered mobile number ke aakhri 4 ank daalein
+                  Session stays active for 12 hours · यह सत्र 12 घंटे तक सक्रिय रहेगा
                 </p>
               </div>
 
               {verifyError && (
-                <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700">
+                <div
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700"
+                >
                   {verifyError}
                 </div>
               )}
 
               <Button
                 type="submit"
-                disabled={verifying || last4.length !== 4}
+                disabled={!buyerSignInEnabled || verifying || password.length === 0}
                 className="min-h-[44px] w-full bg-teal-600 hover:bg-teal-700"
               >
                 {verifying ? (
@@ -622,12 +654,12 @@ export function BuyerVerifyFlow({
                 <button
                   type="button"
                   onClick={() => {
-                    setNoPhoneMode(true);
+                    setCallbackMode(true);
                     setVerifyError(null);
                   }}
                   className="min-h-[44px] text-xs font-semibold text-teal-700 hover:underline"
                 >
-                  No phone on file? Request callback
+                  Need password? Request callback
                 </button>
                 <button
                   type="button"
